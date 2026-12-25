@@ -169,37 +169,52 @@ async function board(weekly = false) {
  ${list.length ? list.map((p, n) => `<div class="row"><b>${n + 1}</b><button data-do="who" data-id="${h(p.name)}">${h(p.name)}</button><strong>${weekly ? p.weekly : p.cups} 🏆</strong></div>`).join('') : '<p class="empty">لسّا ما في نتائج. مين رح ياخد أول كاس؟</p>'}`,
   );
 }
+let profileRequest = 0;
 async function profile(name) {
+  const request = ++profileRequest;
+  const step = room?.step;
   const p = await api('profile', { name });
+  if (request !== profileRequest || room?.step !== step) return;
+  const player = room?.players.find((x) => x.id === p.id);
+  const myProfile = room ? room.me === p.id : username === name;
   popup(
     'ملفّ ' + h(p.name),
-    `<div class="stats"><div>🏆<b>${p.cups}</b>الكؤوس</div><div>🎮<b>${p.played}</b>إجمالي المباريات</div></div>
- <div class="row">أكتر شخص خدعك <strong>${h(p.nemesis)}</strong></div>
- <h3>الألقاب</h3><div class="tags">${p.titles.map((t) => '<span>' + h(t) + '</span>').join('') || 'لسّا ما فتحت أي لقب'}</div>
+    `${player ? '<div class="profileFace">' + pic(player.avatar) + '</div>' : ''}<div class="stats"><div>🏆<b>${p.cups}</b>الكؤوس</div><div>🎮<b>${p.played}</b>إجمالي المباريات</div></div>
+ <div class="row">${myProfile ? 'أكتر شخص خدعك' : 'أكتر شخص خدعه'} <strong>${h(p.nemesis)}</strong></div>
+ <h3>الألقاب</h3><div class="tags">${p.titles.map((t) => '<span>' + h(t) + '</span>').join('') || (myProfile ? 'لسّا ما فتحت أي لقب' : 'لسّا ما فتح أي لقب')}</div>
  <p class="small">${p.targets.map((x) => h(x.title) + ' · ' + x.count + ' ' + { wins: 'فوز', truth: 'إجابة صحيحة', fooled: 'كذبة صدّقتها' }[x.field]).join('<br>')}</p>`,
   );
 }
 const getName = (id) => h(room.names?.[id] || room.players.find((p) => p.id === id)?.name || id);
+function profileButton(p, content, className = '') {
+  const name = h(p.name);
+  return (
+    '<button type="button" class="' +
+    className +
+    '" data-do="who" data-id="' +
+    name +
+    '" aria-label="ملفّ ' +
+    name +
+    '">' +
+    content +
+    '</button>'
+  );
+}
 const roster = (r, rank = false) =>
   [...r.players]
     .sort((a, b) => (rank ? b.score - a.score : 0))
     .map(
       (p, n) => `
- <div class="row ${r.me === p.id ? 'mine' : ''}">${rank ? '<b>' + (n + 1) + '</b>' : ''}${pic(p.avatar)}
- <span>${h(p.name)} ${r.me === p.id ? '<small>أنت</small>' : ''} ${p.id === r.host ? '👑' : ''} ${p.online ? '' : ' · فاصل'}</span>
+ <div class="row ${r.me === p.id ? 'mine' : ''}">${rank ? '<b>' + (n + 1) + '</b>' : ''}${profileButton(p, pic(p.avatar) + '<span><bdi>' + h(p.name) + '</bdi>' + (r.me === p.id ? '<small>أنت</small>' : '') + (p.id === r.host ? ' 👑' : '') + (p.online ? '' : ' · فاصل') + '</span>', 'seat')}
  ${rank ? '<em>' + (p.gain ? '+' + p.gain : '') + '</em><strong>' + p.score + '</strong>' : r.host === r.me && p.id !== r.me ? '<button data-do="kick" data-id="' + h(p.id) + '" aria-label="إزالة اللاعب">' + i('x') + '</button>' : ''}</div>`,
     )
     .join('');
 function playerTag(p, boosted = false) {
   if (!p) return '';
-  return (
-    '<span class="playerTag">' +
-    pic(p.avatar) +
-    '<bdi>' +
-    h(p.name) +
-    '</bdi>' +
-    (boosted ? ' ⚡' : '') +
-    '</span>'
+  return profileButton(
+    p,
+    pic(p.avatar) + '<bdi>' + h(p.name) + '</bdi>' + (boosted ? ' ⚡' : ''),
+    'playerTag',
   );
 }
 function questionVisual(q) {
@@ -239,6 +254,7 @@ function render() {
  ${button('share', 'انسخ رابط الدعوة', 'link')}</div>
  <div class="line"><strong>اللاعبون · ${r.players.length}/16</strong>${host ? button('edit', 'الإعدادات', 'settings') : ''}</div>
  ${roster(r)}
+ <p class="profileHint">اضغط عالاسم أو الصورة لتشوف ملفّ اللاعب.</p>
  <p class="small">${r.opts.rounds} جولة · كتابة ${r.opts.write} ث · تصويت ${r.opts.vote} ث</p>
  ${host ? button('start', r.players.length < 2 ? 'بانتظار لاعب تاني' : 'بلّش اللعبة', 'play', 'primary full', r.players.length < 2 ? 'disabled' : '') : wait}
  ${r.players.length < 3 ? '<p class="small">الكؤوس من ٣ لاعبين، واللعب الثنائي للتسلية.</p>' : ''}`;
@@ -265,7 +281,8 @@ function render() {
       break;
     }
     case 'recycle':
-      content = '<h2>خلّصنا الأسئلة الجديدة بهالفئة</h2><p>رح يطلع سؤال شافه حدا قبل، بس ما مرق بهالمباراة.</p>';
+      content =
+        '<h2>خلّصنا الأسئلة الجديدة بهالفئة</h2><p>رح يطلع سؤال شافه حدا قبل، بس ما مرق بهالمباراة.</p>';
       break;
     case 'write':
       content = spectate
@@ -353,7 +370,7 @@ function render() {
               n
           : '—';
       };
-      content = `<div class="champ"><div class="win-burst" aria-hidden="true"></div>${i('trophy')}${champ ? pic(champ.avatar) : ''}<h2>مبروك يا ${getName(r.winner)}!</h2>${r.ranked ? 'انضاف الكاس لسجلّك' : 'انتهت المباراة بلا كأس'}</div>
+      content = `<div class="champ"><div class="win-burst" aria-hidden="true"></div>${i('trophy')}${champ ? profileButton(champ, pic(champ.avatar), 'champLink') : ''}<h2>مبروك يا ${getName(r.winner)}!</h2>${r.ranked ? 'انضاف الكاس لسجلّك' : 'انتهت المباراة بلا كأس'}</div>
    <div class="award">🐍 أكبر كذّاب<b>${most('tricks')}</b></div>
    <div class="award">🤡 أكتر واحد صدّق كذبات<b>${most('fooled')}</b></div>
    <div class="award">💣 أقوى فبركة${r.best ? '<b>«' + h(r.best.text) + '»</b><span>' + r.best.names.map((name) => playerTag(r.players.find((p) => p.name === name)) || h(name)).join(' ') + '</span>' : '<b>—</b>'}</div>
@@ -374,16 +391,7 @@ function render() {
      ? '<div class="ready">' +
        r.players
          .filter((p) => !r.tie || r.tie.includes(p.id))
-         .map(
-           (p) =>
-             '<span class="' +
-             (p.done ? 'ok' : '') +
-             '" title="' +
-             h(p.name) +
-             '">' +
-             pic(p.avatar) +
-             '</span>',
-         )
+         .map((p) => profileButton(p, pic(p.avatar), p.done ? 'ok' : ''))
          .join('') +
        '</div>'
      : ''
@@ -404,7 +412,8 @@ function adopt(next) {
       clearTimeout(pulseTimer);
       pulseTimer = setTimeout(sync, 110);
     });
-    history.replaceState(null, '', location.pathname);
+    const version = new URLSearchParams(location.search).get('v');
+    history.replaceState(null, '', location.pathname + (version === '5' ? '?v=5' : ''));
     invite = '';
   }
   if (prev?.step !== room.step) {
@@ -602,7 +611,7 @@ const actions = {
   },
   edit: () => settings(true),
   close: () => dialog.close(),
-  share: () => copy(new URL('?v=4&room=' + room.code, location.href).href),
+  share: () => copy(new URL('?v=5&room=' + room.code, location.href).href),
   code: () => copy(room.code),
   start: () => send('start'),
   vote: (key) => send('play', { key }),
@@ -649,6 +658,7 @@ document.addEventListener('click', (e) => {
   if (!btn) return;
   if (e.detail === 0 || !window.PointerEvent) pressSound(btn);
   const act = btn.dataset.do;
+  if (act !== 'who' && act !== 'profile') profileRequest++;
   if (!act) return;
   Promise.resolve()
     .then(() => actions[act](btn.dataset.id))
