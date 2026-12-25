@@ -1,4 +1,11 @@
 @font-face {
+  font-family: Rubik;
+  src: url(assets/rubik-ar.woff2) format('woff2');
+  font-weight: 300 900;
+  font-display: swap;
+  unicode-range: U+0600-06FF, U+FB50-FDFF;
+}
+@font-face {
   font-family: Readex;
   src: url(assets/text.woff2);
   font-weight: 100 900;
@@ -24,7 +31,7 @@
   --green: #6bfdd6;
   --border: #584084;
   --bg: #29174b;
-  font-family: Readex, Tahoma, sans-serif;
+  font-family: Rubik, Readex, Tahoma, sans-serif;
   color: white;
 }
 * {
@@ -569,8 +576,6 @@ output {
 .pair > * {
   flex: 1;
 }
-.topics,
-.grid,
 .stats {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -758,38 +763,18 @@ small {
   padding: 13px;
   border-radius: 12px;
 }
-#timebar {
-  width: 100%;
-  height: 8px;
-  border: 0;
-  accent-color: #ffca3a;
-  margin-bottom: 18px;
-  border-radius: 8px;
-  overflow: hidden;
-}
-progress::-webkit-progress-bar {
-  background: #1e0b47;
-}
-progress::-webkit-progress-value {
-  background: var(--yellow);
-}
 .question {
   margin-bottom: 16px;
 }
 .question h2 {
-  font: 700 1.36rem/1.75 Readex;
+  font:
+    650 1.36rem/1.65 Rubik,
+    Readex,
+    sans-serif;
   margin: 12px 0;
 }
 .question small {
   color: #fede78;
-}
-.grid {
-  gap: 14px;
-  margin: 18px 0;
-}
-.tile {
-  min-height: 72px;
-  overflow-wrap: anywhere;
 }
 .waiting {
   color: #dfcffa;
@@ -827,8 +812,6 @@ progress::-webkit-progress-value {
 .yes em {
   color: var(--green);
 }
-.clue span,
-.clue small,
 .award b {
   display: block;
   margin: 7px 0;
@@ -1020,12 +1003,6 @@ summary {
     height: 36px;
     font-size: 1.16rem;
   }
-  .grid {
-    gap: 10px;
-  }
-  .tile {
-    padding: 9px;
-  }
   .pair label,
   .topics label {
     font-size: 0.86rem;
@@ -1115,5 +1092,317 @@ summary {
   }
   .features {
     margin-top: 20px;
+  }
+}
+/* The time display changes only on whole seconds. The bar moves on the compositor. */
+.arena {
+  --clock: #68f3d2;
+  --glow: #38bedf;
+}
+.arena[data-urgency='soon'] {
+  --clock: #ffda54;
+  --glow: #ff9652;
+}
+.arena[data-urgency='last'] {
+  --clock: #ff8493;
+  --glow: #ff4674;
+}
+.arena[data-urgency] > .line {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  text-align: start;
+  gap: 6px;
+  margin-bottom: 12px;
+}
+.arena .exit {
+  justify-self: end;
+  min-height: 36px;
+}
+.arena #time {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  padding: 5px 11px;
+  min-width: 86px;
+  color: var(--clock);
+  border-radius: 40px;
+  background: #160b32b8;
+  font-size: 1.1rem;
+  line-height: 1.35;
+  font-variant-numeric: tabular-nums;
+  transition:
+    color 400ms,
+    box-shadow 350ms;
+}
+#time svg {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.15;
+  stroke-linecap: round;
+  width: 21px;
+  height: 21px;
+}
+#timebar {
+  height: 9px;
+  margin-bottom: 19px;
+  border-radius: 30px;
+  background: #180e37;
+  box-shadow: inset 0 1px 2px #0a042d;
+}
+#timebar div {
+  height: 100%;
+  border-radius: inherit;
+  transform-origin: right;
+  position: relative;
+  background: linear-gradient(to left, transparent 5%, var(--clock) 96%), var(--glow);
+  box-shadow: 0 0 12px color-mix(in srgb, var(--clock) 36%, transparent);
+  transition: background-color 300ms;
+}
+#timebar div:after {
+  content: '';
+  position: absolute;
+  top: 1.5px;
+  left: 2px;
+  right: 2px;
+  height: 2px;
+  background: #ffffff61;
+  border-radius: 30px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .arena[data-urgency='last'] #time {
+    animation: clockbeat 1s ease-in-out infinite;
+  }
+  @keyframes clockbeat {
+    50% {
+      box-shadow: 0 0 0 3px #ff507538;
+      scale: 1.05;
+    }
+  }
+}
+.choices {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 11px;
+  margin: 16px 0 12px;
+}
+.choices .tile {
+  min-height: 54px;
+  width: 100%;
+  justify-content: flex-start;
+  text-align: start;
+  gap: 12px;
+  padding: 10px 14px;
+  font-size: 1.08rem;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+  background: linear-gradient(120deg, #472c76, #57388b);
+  box-shadow:
+    0 3px #1a0c35,
+    inset 0 1px #ffffff15;
+}
+.choices .tile:disabled {
+  opacity: 0.78;
+}
+.choices .tile.topic {
+  padding-inline: 20px;
+  word-spacing: 0.08em;
+}
+.choices .tile .num {
+  display: grid;
+  place-items: center;
+  border-radius: 11px;
+  min-width: 31px;
+  height: 31px;
+  background: #241342;
+  color: #ffe283;
+  font-size: 0.94rem;
+}
+@media (hover: hover) and (pointer: fine) {
+  .tile:enabled:hover {
+    border-color: #b892ff;
+  }
+}
+.whoLine {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  font-size: 0.88rem;
+  color: #decaef;
+  margin-top: 8px;
+}
+.whoLine.victims {
+  color: #ffc0a8;
+}
+.yes .whoLine {
+  color: #9ffae1;
+}
+.playerTag {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+  padding: 3px 4px 3px 10px;
+  border-radius: 24px;
+  color: #fff;
+  font-weight: 550;
+  font-size: 0.91rem;
+  background: #130a2d8c;
+}
+.playerTag .pic {
+  width: 28px;
+  height: 28px;
+  border-width: 1.5px;
+}
+.clue {
+  display: flow-root;
+}
+.clue b {
+  font-size: 1.1rem;
+}
+.clue em {
+  margin: 0 8px 4px 0;
+  font-size: 0.84rem;
+}
+.visual,
+.zoomed {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+  border: 1px solid #7861ae;
+  border-radius: 18px;
+  background-color: #151034;
+  background-image:
+    linear-gradient(#8f84cb14 1px, transparent 1px), linear-gradient(90deg, #8f84cb14 1px, transparent 1px);
+  background-size: 24px 24px;
+}
+.visual {
+  margin: 12px auto 0;
+  width: min(100%, 380px);
+  cursor: zoom-in;
+}
+.visual svg,
+.zoomed svg {
+  width: 100%;
+  height: auto;
+  aspect-ratio: 400/184;
+  display: block;
+}
+.visual span {
+  position: absolute;
+  bottom: 6px;
+  left: 6px;
+  background: #180f33cc;
+  border-radius: 9px;
+  border: 1px solid #ffffff47;
+  line-height: 27px;
+  width: 28px;
+  color: white;
+}
+dialog:has(.zoomed) {
+  width: min(94vw, 880px);
+}
+dialog {
+  max-height: min(92svh, 92dvh);
+  overscroll-behavior: contain;
+}
+form {
+  grid-template-columns: minmax(0, 1fr);
+}
+form input,
+form label {
+  min-width: 0;
+}
+#settings input[type='range'] {
+  height: 25px;
+  margin: 6px 0 0;
+}
+#settings .small {
+  margin-top: 0;
+}
+@media (max-width: 520px) {
+  .arena[data-urgency] > .line {
+    font-size: 0.86rem;
+  }
+  .arena #time {
+    min-width: 73px;
+    padding: 5px 7px;
+    font-size: 1rem;
+  }
+  .choices .tile {
+    min-height: 49px;
+    padding: 8px 10px;
+    font-size: 1.02rem;
+  }
+  .choices {
+    gap: 9px;
+  }
+  .question h2 {
+    font-size: 1.12rem;
+    line-height: 1.56;
+  }
+  .question {
+    margin-bottom: 13px;
+  }
+  .gaming header {
+    height: 61px;
+  }
+  .gaming main {
+    padding-top: 3px;
+  }
+  .arena {
+    padding: 14px 13px 20px;
+  }
+  .dialogTop {
+    margin-bottom: 12px;
+  }
+  #settings {
+    gap: 12px;
+  }
+  #settings .small {
+    font-size: 0.85rem;
+  }
+  #settings .full {
+    min-height: 49px;
+  }
+}
+@media (max-width: 360px) {
+  .arena .exit {
+    font-size: 0.8rem;
+  }
+  .gaming nav button,
+  .gaming #audio {
+    width: 35px;
+    height: 35px;
+  }
+  .line .btn {
+    padding: 7px 9px;
+  }
+  .line strong {
+    font-size: 0.9rem;
+  }
+  .react {
+    gap: 5px;
+  }
+  .react button {
+    width: 33px;
+    height: 33px;
+  }
+}
+
+.stats > div {
+  font-size: 1rem;
+  margin: 0;
+  padding: 11px 6px;
+  line-height: 1.5;
+}
+.stats b {
+  margin: 3px 0;
+  line-height: 1.2;
+}
+@media (max-width: 420px) {
+  .stats > div {
+    font-size: 0.94rem;
   }
 }
