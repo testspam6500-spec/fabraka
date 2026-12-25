@@ -1,0 +1,593 @@
+import { api, listen, local, escapeHtml as h, svg as i, errorText } from './api.js';
+import { topics } from './topics.js';
+const $ = (q) => document.querySelector(q),
+  view = $('#view'),
+  dialog = $('dialog');
+const icons = ['⚽', '💻', '🧉', '🚙', '🌍', '📱', '🩺', '🎬', '🍥', '🏷️', '🥙', '📜', '💡', '🐾'];
+const category = (k) => icons[Object.keys(topics).indexOf(k)] + ' ' + topics[k];
+const emotions = ['😂', '🤡', '💀', '🤨', '🐴', '🔥'];
+const colors = ['#ffcd49', '#5be4d5', '#cca3ff', '#ffa2bc', '#87cafe', '#ffb668'];
+const pic = (n) =>
+  '<img class="pic" src="assets/p' + n + '.svg" alt="" style="background:' + colors[n % 6] + '">';
+const cache = localStorage,
+  temp = sessionStorage;
+let muted = cache.mute === 'yes',
+  av = Number(cache.avatar) || 0,
+  username = cache.player || '',
+  room = null;
+let invite = new URLSearchParams(location.search).get('room') || '';
+const token = (temp.seat ||= crypto.randomUUID());
+let busy = false,
+  syncing = false,
+  pending = false,
+  offset = 0,
+  stamp = '',
+  signal,
+  timeout,
+  noticeTimer,
+  pulseTimer;
+let draft = '',
+  boost = false,
+  detectKey = '',
+  detectPlayer = '',
+  lastReact = 0;
+const opts = { rounds: 10, write: 30, vote: 30, cats: Object.keys(topics), powers: true, fun: true };
+const soundFiles = new Map();
+function sound(key) {
+  if (muted) return;
+  if (!soundFiles.has(key)) soundFiles.set(key, new Audio('assets/' + key + '_001.wav'));
+  const a = soundFiles.get(key);
+  a.volume = 0.42;
+  a.currentTime = 0;
+  a.play().catch(() => {});
+}
+function soundBtn() {
+  const b = $('#audio');
+  b.innerHTML = i(muted ? 'volume-x' : 'volume-2');
+  b.title = muted ? 'تشغيل الصوت' : 'إطفاء الصوت';
+  b.setAttribute('aria-label', b.title);
+}
+document.querySelectorAll('[data-icon]').forEach((x) => (x.outerHTML = i(x.dataset.icon)));
+soundBtn();
+function notice(text) {
+  const b = $('#notice');
+  (dialog.open ? dialog : document.body).append(b);
+  b.textContent = text;
+  b.hidden = false;
+  clearTimeout(noticeTimer);
+  noticeTimer = setTimeout(() => (b.hidden = true), 3800);
+}
+const button = (act, text, icon, cl = 'soft', extra = '') =>
+  '<button type="button" class="btn ' +
+  cl +
+  '" data-do="' +
+  act +
+  '" ' +
+  extra +
+  '>' +
+  (icon ? i(icon) : '') +
+  text +
+  '</button>';
+function popup(title, content) {
+  if ($('#notice')) document.body.append($('#notice'));
+  dialog.innerHTML =
+    '<div class="dialogTop"><h2 id="modal-title">' +
+    title +
+    '</h2><button class="round" data-do="close" aria-label="إغلاق">' +
+    i('x') +
+    '</button></div>' +
+    content;
+  if (!dialog.open) dialog.showModal();
+}
+function home() {
+  document.body.classList.remove('gaming');
+  view.innerHTML = `<div class="home">
+ <section class="hero">
+ <div class="burst"></div>
+ <img class="heroart" fetchpriority="high" src="assets/detective.png" alt="راكون محقّق بعدسة وأوراق لعب">
+ <h1 data-title="فبركة">فبركة</h1>
+ <p>إذا ما بتعرفها، <strong>فبركها!</strong></p>
+ </section>
+ <section class="login panel">
+ <h2>مين معنا؟</h2>
+ <div class="picker">
+ <button class="round" data-do="avR" aria-label="الشخصية السابقة">${i('chevron-right')}</button>
+ <button class="face" data-do="avatars" aria-label="اختيار شخصية">${pic(av)}<b>${i('shuffle')}</b></button>
+ <button class="round" data-do="avL" aria-label="الشخصية التالية">${i('chevron-left')}</button>
+ </div>
+ <label class="input">${i('user-round')}<input id="name" aria-label="اسم اللاعب" autocomplete="nickname" placeholder="اكتب اسمك هون" maxlength="18" value="${h(username)}"></label>
+ ${button('create', 'أنشئ غرفة', 'circle-plus', 'primary full')}
+ ${button('join', invite ? 'انضم للغرفة ' + h(invite.slice(0, 6)) : 'انضم لغرفة', 'log-in', 'purple full')}
+ <button class="my" data-do="profile">${i('medal')} ملفّي وإنجازاتي</button>
+ </section></div>
+ <div class="features"><span>${i('users')} <bdi dir="ltr">2–16</bdi> لاعب</span><b></b><span>${i('layers')} 14 فئة</span><b></b><span>${i('circle-help')} 4,200 سؤال</span></div>`;
+}
+function changeAvatar(n) {
+  av = (n + 12) % 12;
+  cache.avatar = av;
+  $('.face img').outerHTML = pic(av);
+  sound('select');
+}
+function readName() {
+  username = $('#name').value.trim();
+  if (username.length < 2) {
+    $('#name')?.focus();
+    notice('اكتب اسمك بحرفين عالأقل');
+    return false;
+  }
+  cache.player = username;
+  return true;
+}
+function joinDialog() {
+  popup(
+    'انضم لغرفة',
+    `<form id="joinForm"><label>رمز الغرفة<input id="code" class="code" dir="ltr" required maxlength="6" minlength="6" placeholder="ABC123" value="${h(invite.slice(0, 6))}" autocomplete="off"></label><button class="btn primary full">دخول الغرفة ${i('log-in')}</button></form>`,
+  );
+  $('#code').focus();
+}
+function settings(edit) {
+  const o = edit ? room.opts : opts;
+  const numeric = (key, label, min, max, step) =>
+    `<label>${label}<output id="${key}Val">${o[key]}</output><input type="range" min="${min}" max="${max}" step="${step}" name="${key}" value="${o[key]}"></label>`;
+  popup(
+    edit ? 'إعدادات الغرفة' : 'أنشئ غرفة',
+    `<form id="settings">
+ ${numeric('rounds', 'عدد الجولات', 10, 50, 1)}${numeric('write', 'وقت الكتابة بالثواني', 15, 90, 5)}${numeric('vote', 'وقت التصويت بالثواني', 10, 60, 5)}
+ <div class="pair"><label><input type="checkbox" name="powers" ${o.powers ? 'checked' : ''}> القدرات</label><label><input type="checkbox" name="fun" ${o.fun ? 'checked' : ''}> التعليقات الساخرة</label></div>
+ <div class="line"><strong>فئات الأسئلة</strong><button type="button" data-do="all">تحديد الكل</button></div>
+ <div class="topics">${(room?.cats || Object.keys(topics)).map((k) => `<label><input type="checkbox" name="cats" value="${k}" ${o.cats.includes(k) ? 'checked' : ''}>${category(k)}</label>`).join('')}</div>
+ <button class="btn primary full">${i(edit ? 'check' : 'plus')}${edit ? 'حفظ الإعدادات' : 'إنشاء الغرفة'}</button></form>`,
+  );
+}
+function help() {
+  popup(
+    'كيف نلعب؟',
+    `<ol class="guide">
+ <li>افتح غرفة وشارك الرمز مع الشلّة. اللعب من شخصين، والكأس من ٣ لاعبين متصلين بالنهاية.</li>
+ <li>كل دور، واحد بيختار فئة للكل. اكتب جواب غلط بس مقنع. إذا كتبت الحقيقة إلك نقطتين وبتتخطّى التصويت.</li>
+ <li>اختار الحقيقة من بين الكذبات والفخاخ. إلك نقطتين عالصح ونقطة عن كل حدا صدّقك. الكذبات المتطابقة بتنحسب لكل أصحابها.</li>
+ <li><b>الدبل</b> مرّة بكل عشر جولات، فعّله مع كذبتك لتضاعف نقاط الخداع.</li>
+ <li><b>المحقّق</b> مرتين بكل عشر جولات من ٣ لاعبين. خمّن مين كتب جواب معيّن بعد التصويت لتربح نقطتين.</li>
+ <li>إذا تعادلتوا عالصدارة، جولة فاصلة بينكم بلا قدرات. اللي بيجمع أعلى مجموع بيفوز.</li>
+ </ol><p class="small">هاي القيم الافتراضية. الإحصائيات مشتركة بالاسم، فاختار لقب بيميّزك.</p>${button('close', 'فهمت اللعبة', 'check', 'primary full')}`,
+  );
+}
+async function board(weekly = false) {
+  const list = await api('board');
+  if (weekly) list.sort((a, b) => b.weekly - a.weekly);
+  popup(
+    'المتصدّرون',
+    `<div class="pair">${button('board', 'كل الوقت', 'trophy', weekly ? 'soft' : 'purple')}${button('weekly', 'آخر ٧ أيام', 'clock', weekly ? 'purple' : 'soft')}</div>
+ ${list.length ? list.map((p, n) => `<div class="row"><b>${n + 1}</b><button data-do="who" data-id="${h(p.name)}">${h(p.name)}</button><strong>${weekly ? p.weekly : p.cups} 🏆</strong></div>`).join('') : '<p class="empty">لسّا ما في نتائج. مين رح ياخد أول كاس؟</p>'}`,
+  );
+}
+async function profile(name) {
+  const p = await api('profile', { name });
+  popup(
+    'ملفّ ' + h(p.name),
+    `<div class="stats"><div>🏆<b>${p.cups}</b>الكؤوس</div><div>🎯<b>${p.percent}%</b>نسبة الفوز</div></div>
+ <div class="row">أكتر شخص خدعك <strong>${h(p.nemesis)}</strong></div>
+ <h3>الألقاب</h3><div class="tags">${p.titles.map((t) => '<span>' + h(t) + '</span>').join('') || 'لسّا ما فتحت أي لقب'}</div>
+ <p class="small">${p.targets.map((x) => h(x.title) + ' · ' + x.count + ' ' + { wins: 'فوز', truth: 'إجابة صحيحة', fooled: 'كذبة صدّقتها' }[x.field]).join('<br>')}</p>`,
+  );
+}
+const getName = (id) => h(room.names?.[id] || room.players.find((p) => p.id === id)?.name || id);
+const roster = (r, rank = false) =>
+  [...r.players]
+    .sort((a, b) => (rank ? b.score - a.score : 0))
+    .map(
+      (p, n) => `
+ <div class="row ${r.me === p.id ? 'mine' : ''}">${rank ? '<b>' + (n + 1) + '</b>' : ''}${pic(p.avatar)}
+ <span>${h(p.name)} ${r.me === p.id ? '<small>أنت</small>' : ''} ${p.id === r.host ? '👑' : ''} ${p.online ? '' : ' · فاصل'}</span>
+ ${rank ? '<em>' + (p.gain ? '+' + p.gain : '') + '</em><strong>' + p.score + '</strong>' : r.host === r.me && p.id !== r.me ? '<button data-do="kick" data-id="' + h(p.id) + '" aria-label="إزالة اللاعب">' + i('x') + '</button>' : ''}</div>`,
+    )
+    .join('');
+function render() {
+  const r = room,
+    host = r.host === r.me,
+    player = r.players.find((p) => p.id === r.me);
+  document.body.classList.add('gaming');
+  const spectate = r.tie && !r.tie.includes(r.me);
+  const rules = r.rules || {};
+  const wait = '<p class="waiting">بانتظار باقي الشلّة…</p>';
+  const replay = host ? button('reset', 'العودة لغرفة الانتظار', 'rotate-ccw', 'primary full') : '';
+  let content = '';
+  switch (r.phase) {
+    case 'lobby':
+      content = `<h2>غرفة الانتظار</h2>
+ <div class="roomCode"><small>رمز الغرفة</small><button data-do="code" dir="ltr">${r.code} ${i('copy')}</button>
+ ${button('share', 'انسخ رابط الدعوة', 'link')}</div>
+ <div class="line"><strong>اللاعبون · ${r.players.length}/16</strong>${host ? button('edit', 'الإعدادات', 'settings') : ''}</div>
+ ${roster(r)}
+ <p class="small">${r.opts.rounds} جولة · كتابة ${r.opts.write} ث · تصويت ${r.opts.vote} ث · ${r.opts.cats.length} فئة</p>
+ ${host ? button('start', r.players.length < 2 ? 'بانتظار لاعب تاني' : 'بلّش اللعبة', 'play', 'primary full', r.players.length < 2 ? 'disabled' : '') : wait}
+ ${r.players.length < 3 ? '<p class="small">الكؤوس من ٣ لاعبين، واللعب الثنائي للتسلية.</p>' : ''}`;
+      break;
+    case 'pick':
+      content = `<h2>${r.picker === r.me ? 'اختار فئة السؤال' : getName(r.picker) + ' عم يختار الفئة'}</h2>
+ <div class="grid">${r.choices.map((k) => button('pick', category(k), '', 'tile', 'data-id="' + k + '" ' + (r.picker === r.me ? '' : 'disabled'))).join('')}</div>`;
+      break;
+    case 'recycle':
+      content =
+        '<h2>خلّصنا الجديد بهالفئة</h2><p>رح نسحب سؤال شافه حدا قبل، بس ما مرق بهالمباراة.</p>' +
+        (host ? button('recycle', 'كمّل', 'play', 'primary') : wait);
+      break;
+    case 'write':
+      content = spectate
+        ? wait
+        : player.done
+          ? (r.right
+              ? '<h3>كتبت الحقيقة! +' + rules.correct + ' بلا تصويت</h3>'
+              : '<h3>وصلت فبركتك!</h3>') + wait
+          : `<form id="bluff"><label>اكتب كذبة مقنعة<input id="draft" autocomplete="off" maxlength="64" required value="${h(draft)}" placeholder="جوابك المفبرك…"></label>
+ ${r.opts.powers && !r.tie && r.doubles < rules.doubleUses ? `<label class="power"><input type="checkbox" id="boost" ${boost ? 'checked' : ''}>⚡ دبل نقاط الخداع · باقي ${rules.doubleUses - r.doubles}</label>` : ''}
+ <button class="btn primary full">${i('send')} مرّقها</button></form>`;
+      break;
+    case 'vote':
+      content =
+        spectate || player.done
+          ? (r.right ? '<h3>عرفتها من الأول!</h3>' : '') + wait
+          : '<h3>أي جواب هو الصح؟</h3><div class="grid">' +
+            r.cards.map((c) => button('vote', h(c.text), '', 'tile', 'data-id="' + c.key + '"')).join('') +
+            '</div>';
+      break;
+    case 'detect':
+      content =
+        spectate || player.done
+          ? wait
+          : `<h3>🕵️ المحقّق · باقي ${rules.detectUses - r.detects}</h3><p>اختار كذبة وخمّن مين كتبها (+${rules.detect})</p>
+ <form id="detect"><select id="card" required><option value="">اختار الإجابة</option>${r.cards.map((c) => '<option value="' + c.key + '" ' + (c.key === detectKey ? 'selected' : '') + '>' + h(c.text) + '</option>').join('')}</select>
+ <select id="target" required><option value="">مين صاحبها؟</option>${r.players
+   .filter((p) => p.id !== r.me)
+   .map(
+     (p) =>
+       '<option value="' +
+       h(p.id) +
+       '" ' +
+       (p.id === detectPlayer ? 'selected' : '') +
+       '>' +
+       h(p.name) +
+       '</option>',
+   )
+   .join('')}</select>
+ <div class="pair"><button class="btn primary">حقّق</button>${button('skip', 'وفّر المحاولة')}</div></form>`;
+      break;
+    case 'reveal':
+      content = `<div class="results">${r.cards
+        .map(
+          (
+            c,
+            n,
+          ) => `<div class="clue ${c.right ? 'yes' : ''}" style="--delay:${Math.max(0, n * 560 - (Date.now() + offset - r.start))}ms">
+ <b>${h(c.text)}</b><em>${c.right ? 'حقيقة' : c.authors.length ? 'مفبركة' : 'فخ'}</em>
+ ${c.authors.length ? '<span>كتابة ' + c.authors.map((id) => getName(id) + (r.boost.includes(id) ? ' ⚡' : '')).join('، ') + '</span>' : ''}
+ ${c.victims.length ? '<small>' + (c.right ? 'عرفها ' : 'صدّقها ') + c.victims.map(getName).join('، ') + '</small>' : ''}</div>`,
+        )
+        .join('')}</div>
+ ${r.fact ? '<p>' + h(r.fact) + '</p>' : ''}<h3>${r.hit === true ? 'نجح التحقيق! ' : r.hit === false ? 'للأسف، تحقيق غلط. ' : ''}نقاطك بالجولة +${player.gain}</h3><div class="pair">${host ? button('next', 'الترتيب', 'trophy') : ''}${r.reported ? '<small>وصل البلاغ</small>' : button('report', 'بلّغ عن السؤال', 'circle-help')}</div>`;
+      break;
+    case 'rank':
+      content =
+        '<h2>ترتيب الشلّة</h2>' +
+        roster(r, true) +
+        (host ? button('next', 'كمّل', 'play', 'primary full') : '');
+      break;
+    case 'cancel':
+      content = '<h2>توقّفت المباراة</h2><p>ما بقي عدد كافي من اللاعبين. ما انحسب كاس.</p>' + replay;
+      break;
+    case 'final': {
+      const champ = r.players.find((p) => p.id === r.winner);
+      const most = (k) => {
+        const n = Math.max(...r.players.map((p) => p[k]));
+        return n
+          ? r.players
+              .filter((p) => p[k] === n)
+              .map((p) => h(p.name))
+              .join('، ') +
+              ' · ' +
+              n
+          : '—';
+      };
+      content = `<div class="champ"><div class="win-burst" aria-hidden="true"></div>${i('trophy')}${champ ? pic(champ.avatar) : ''}<h2>مبروك يا ${getName(r.winner)}!</h2>${r.ranked ? 'انضاف الكاس لسجلّك' : 'انتهت المباراة بلا كأس'}</div>
+   <div class="award">🐍 أكبر كذّاب<b>${most('tricks')}</b></div>
+   <div class="award">🤡 أكتر واحد صدّق كذبات<b>${most('fooled')}</b></div>
+   <div class="award">💣 أقوى فبركة${r.best ? '<b>«' + h(r.best.text) + '»</b><span>' + r.best.names.map(h).join('، ') + '</span>' : '<b>—</b>'}</div>
+   <details><summary>الترتيب النهائي</summary>${roster(r, true)}</details>${replay}`;
+      break;
+    }
+  }
+  const working = ['write', 'vote', 'detect'].includes(r.phase);
+  view.innerHTML = `<div class="arena panel">
+ <div class="line"><span>${r.end ? (r.tie ? 'جولة فاصلة' : 'الجولة ' + r.round + ' / ' + r.opts.rounds) : 'فبركة'}</span>
+ ${r.end ? '<strong id="time"></strong>' : ''}
+ <button data-do="exit" class="exit">${i('log-out')} خروج</button></div>
+ ${r.end ? '<progress id="timebar" max="1"></progress>' : ''}
+ ${r.asked && !['rank', 'final', 'cancel'].includes(r.phase) ? '<div class="question"><small>' + category(r.asked.cat) + ' · ' + h(r.asked.type) + '</small><h2>' + h(r.asked.text) + '</h2></div>' : ''}
+ ${spectate && r.end ? '<p>عم تتفرّج عالفاصلة</p>' : ''}${content}
+ ${
+   working
+     ? '<div class="ready">' +
+       r.players
+         .filter((p) => !r.tie || r.tie.includes(p.id))
+         .map(
+           (p) =>
+             '<span class="' +
+             (p.done ? 'ok' : '') +
+             '" title="' +
+             h(p.name) +
+             '">' +
+             pic(p.avatar) +
+             '</span>',
+         )
+         .join('') +
+       '</div>'
+     : ''
+ }
+ <div id="joke" role="status">${h(r.joke)}</div>
+ <div class="react">${emotions.map((e, j) => '<button data-do="react" data-id="' + j + '">' + e + '</button>').join('')}</div>
+ </div>`;
+  tick();
+}
+function adopt(next) {
+  const prev = room;
+  room = next;
+  temp.code = room.code;
+  offset = room.now - Date.now();
+  if (!prev || prev.channel !== room.channel) {
+    listen(room.channel, () => {
+      clearTimeout(pulseTimer);
+      pulseTimer = setTimeout(sync, 110);
+    });
+    history.replaceState(null, '', location.pathname);
+    invite = '';
+  }
+  if (prev?.step !== room.step) {
+    draft = '';
+    boost = false;
+    detectPlayer = detectKey = '';
+    if (dialog.open) dialog.close();
+    if (prev)
+      sound(
+        { pick: 'question', write: 'open', vote: 'select', reveal: 'bong', final: 'confirmation' }[
+          room.phase
+        ] || 'click',
+      );
+    window.scrollTo(0, 0);
+  }
+  const key = JSON.stringify({ ...room, now: 0, react: null, joke: '' });
+  if (stamp !== key) {
+    const el = document.activeElement,
+      focus = el?.id,
+      position = el?.selectionStart;
+    stamp = key;
+    render();
+    if (prev?.step === room.step && ['draft', 'card', 'target'].includes(focus)) {
+      const input = document.getElementById(focus);
+      input?.focus({ preventScroll: true });
+      if (input && position != null) input.setSelectionRange(position, position);
+    }
+  }
+  $('#joke').textContent = room.joke;
+  if (room.react && room.react.at > lastReact && room.now - room.react.at < 3500) {
+    lastReact = room.react.at;
+    notice(room.react.name + ' ' + emotions[room.react.i]);
+  }
+  $('#network').hidden = true;
+}
+dialog.addEventListener('close', () => {
+  if ($('#notice')) document.body.append($('#notice'));
+});
+function back() {
+  room = null;
+  stamp = '';
+  delete temp.code;
+  listen(null);
+  dialog.close();
+  home();
+  $('#network').hidden = true;
+}
+function report(e) {
+  if (room && /غير موجودة|انتهى مقعدك/.test(e.message)) back();
+  sound('error');
+  notice(errorText(e));
+}
+async function send(op, payload = {}) {
+  if (busy) return;
+  busy = true;
+  try {
+    const r = await api(op, { code: room?.code, step: room?.step, token, ...payload });
+    if (op === 'leave') back();
+    else {
+      if (op !== 'react') dialog.close();
+      adopt(r);
+    }
+  } catch (e) {
+    report(e);
+  } finally {
+    busy = false;
+    if (pending) {
+      pending = false;
+      sync();
+    }
+  }
+}
+async function sync() {
+  const code = room?.code || temp.code;
+  if (!code) return;
+  if (busy || syncing) {
+    pending = true;
+    return;
+  }
+  syncing = true;
+  const old = room;
+  try {
+    const next = await api('sync', { code, token });
+    if (!busy && old === room && temp.code === code) adopt(next);
+  } catch (e) {
+    if (e.status === 400) {
+      back();
+      notice(e.message);
+    } else $('#network').hidden = false;
+  } finally {
+    syncing = false;
+    if (pending && !busy) {
+      pending = false;
+      sync();
+    }
+  }
+}
+let secTick = -1;
+function tick() {
+  if (!room?.end || !$('#time')) return;
+  const left = Math.max(0, room.end - Date.now() - offset),
+    s = Math.ceil(left / 1000);
+  $('#time').textContent = s + ' ث';
+  $('#timebar').value = Math.min(1, left / (room.end - room.start));
+  if (s !== secTick && s <= 3 && s) sound('tick');
+  secTick = s;
+  if (!left && Date.now() > (timeout || 0)) {
+    timeout = Date.now() + 1100;
+    sync();
+  }
+}
+async function copy(value) {
+  try {
+    await navigator.clipboard.writeText(value);
+    notice('تم النسخ!');
+  } catch {
+    popup('انسخ الدعوة', '<input readonly dir="ltr" value="' + h(value) + '">');
+    $('dialog input').select();
+  }
+}
+const actions = {
+  sound() {
+    muted = !muted;
+    cache.mute = muted ? 'yes' : 'no';
+    if (muted) soundFiles.forEach((x) => x.pause());
+    else sound('click');
+    soundBtn();
+  },
+  home() {
+    if (room) actions.exit();
+    else home();
+  },
+  avR: () => changeAvatar(av - 1),
+  avL: () => changeAvatar(av + 1),
+  avatars: () =>
+    popup(
+      'اختار شخصيتك',
+      '<div class="avatars">' +
+        Array.from(
+          { length: 12 },
+          (_, n) => '<button data-do="avatar" data-id="' + n + '">' + pic(n) + '</button>',
+        ).join('') +
+        '</div>',
+    ),
+  avatar: (n) => {
+    changeAvatar(+n);
+    dialog.close();
+  },
+  profile: () => readName() && profile(username),
+  who: profile,
+  board: () => board(),
+  weekly: () => board(true),
+  help,
+  join: () => readName() && joinDialog(),
+  create: () => readName() && settings(false),
+  edit: () => settings(true),
+  close: () => dialog.close(),
+  all() {
+    const boxes = [...document.querySelectorAll('[name="cats"]')],
+      v = !boxes.every((x) => x.checked);
+    boxes.forEach((x) => (x.checked = v));
+  },
+  share: () => copy(new URL('?room=' + room.code, location.href).href),
+  code: () => copy(room.code),
+  start: () => send('start'),
+  pick: (cat) => send('choose', { cat }),
+  recycle: () => send('choose'),
+  vote: (key) => send('play', { key }),
+  skip: () => send('play'),
+  next: () => send('next'),
+  report: () => send('report'),
+  reset: () => send('reset'),
+  react: (n) => send('react', { i: +n }),
+  exit: () =>
+    popup(
+      'تطلع من الغرفة؟',
+      '<p>إذا بدّك ترجع لنفس المقعد، خلّي الصفحة مفتوحة أو حدّثها.</p><div class="pair">' +
+        button('leave', 'خروج', 'log-out', 'purple') +
+        button('close', 'إلغاء') +
+        '</div>',
+    ),
+  leave: () => send('leave'),
+  kick: (id) =>
+    popup(
+      'إزالة ' + getName(id) + '؟',
+      button('remove', 'إزالة من الغرفة', 'x', 'primary full', 'data-id="' + h(id) + '"'),
+    ),
+  remove: (target) => send('kick', { target }),
+};
+document.addEventListener('click', (e) => {
+  const btn = e.target.closest('button[data-do]');
+  if (!btn) return;
+  const act = btn.dataset.do;
+  if (act !== 'sound' && !act.startsWith('av')) sound('click');
+  Promise.resolve()
+    .then(() => actions[act](btn.dataset.id))
+    .catch(report);
+});
+document.addEventListener('input', (e) => {
+  const el = e.target;
+  if (el.type === 'range') $('#' + el.name + 'Val').value = el.value;
+  if (el.id === 'name') username = el.value;
+  if (el.id === 'code') el.value = el.value.toUpperCase().replace(/[^A-Z0-9]/g, '');
+  if (el.id === 'draft') draft = el.value;
+  if (el.id === 'boost') boost = el.checked;
+  if (el.id === 'card') detectKey = el.value;
+  if (el.id === 'target') detectPlayer = el.value;
+});
+document.addEventListener('submit', (e) => {
+  e.preventDefault();
+  const f = new FormData(e.target);
+  switch (e.target.id) {
+    case 'settings': {
+      const prefs = {
+        cats: f.getAll('cats'),
+        rounds: +f.get('rounds'),
+        write: +f.get('write'),
+        vote: +f.get('vote'),
+        fun: f.has('fun'),
+        powers: f.has('powers'),
+      };
+      if (!prefs.cats.length) {
+        notice('اختار فئة واحدة عالأقل');
+        return;
+      }
+      send(room ? 'settings' : 'create', { name: username, avatar: av, opts: prefs });
+      break;
+    }
+    case 'joinForm':
+      send('join', { code: $('#code').value.toUpperCase(), name: username, avatar: av });
+      break;
+    case 'bluff':
+      send('play', { text: draft, double: boost });
+      break;
+    case 'detect':
+      send('play', { key: $('#card').value, target: $('#target').value });
+      break;
+  }
+});
+window.addEventListener('online', sync);
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden) sync();
+});
+setInterval(tick, 250);
+setInterval(sync, local ? 850 : 6500);
+home();
+if (invite) {
+  if (!username) {
+    notice('اكتب اسمك لتفوت عالغرفة');
+    $('#name').focus();
+  }
+} else if (temp.code) sync();
