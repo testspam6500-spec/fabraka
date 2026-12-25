@@ -130,3 +130,66 @@ h3 {
     padding: 2px;
   }
 }
+
+#console,
+#tab,
+.fields > *,
+.bar > *,
+.tools > *,
+.row > *,
+.totals > * {
+  max-width: 100%;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+#tab input:not([type='checkbox']),
+#tab select,
+#tab textarea {
+  min-width: 0;
+  max-width: 100%;
+}
+#tab pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 680px) {
+  header {
+    height: auto !important;
+    min-height: 68px;
+    gap: 5px;
+    flex-wrap: wrap;
+  }
+  header .logo {
+    font-size: 1.65rem;
+  }
+  header .logo img {
+    width: 33px;
+    height: 33px;
+  }
+  nav {
+    gap: 6px;
+    flex-wrap: wrap;
+  }
+  nav button {
+    min-height: 37px;
+    max-width: 100%;
+    padding-inline: 8px;
+    line-height: 1.25;
+  }
+  .totals > div {
+    flex: 1 1 42%;
+    min-width: 0;
+  }
+  .tools input,
+  .tools select {
+    flex-basis: 100%;
+  }
+  .bar button {
+    padding: 8px 11px;
+    flex: 1 1 39%;
+    line-height: 1.3;
+  }
+  .fields {
+    gap: 10px;
+  }
+}
