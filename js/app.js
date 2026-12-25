@@ -1,4 +1,5 @@
 import { api, listen, local, escapeHtml as h, svg as i, errorText } from './api.js';
+import { createEffects } from './audio.js';
 import { topics } from './topics.js';
 const $ = (q) => document.querySelector(q),
   view = $('#view'),
@@ -31,15 +32,24 @@ let draft = '',
   detectKey = '',
   detectPlayer = '',
   lastReact = 0;
-const opts = { rounds: 10, write: 30, vote: 30, cats: Object.keys(topics), powers: true, fun: true };
-const soundFiles = new Map();
+const opts = { rounds: 10, write: 30, vote: 30 };
+const effects = createEffects();
 function sound(key) {
-  if (muted) return;
-  if (!soundFiles.has(key)) soundFiles.set(key, new Audio('assets/' + key + '_001.wav'));
-  const a = soundFiles.get(key);
-  a.volume = 0.42;
-  a.currentTime = 0;
-  a.play().catch(() => {});
+  if (!muted) effects.play(key);
+}
+function pressSound(btn) {
+  const action = btn.dataset.do;
+  if (action !== 'sound') sound(action?.startsWith('av') ? 'select' : 'click');
+}
+// Some touch browsers unlock playback only on release of the first gesture.
+for (const event of ['pointerdown', 'pointerup', 'keydown', 'click']) {
+  document.addEventListener(
+    event,
+    (e) => {
+      if (e.isTrusted) effects.unlock();
+    },
+    { capture: true, passive: true },
+  );
 }
 function soundBtn() {
   const b = $('#audio');
@@ -106,7 +116,7 @@ function changeAvatar(n) {
   av = (n + 12) % 12;
   cache.avatar = av;
   $('.face img').outerHTML = pic(av);
-  sound('select');
+  $('.face img').classList.add('switching');
 }
 function readName() {
   username = $('#name').value.trim();
@@ -133,9 +143,7 @@ function settings(edit) {
     edit ? 'إعدادات الغرفة' : 'أنشئ غرفة',
     `<form id="settings">
  ${numeric('rounds', 'عدد الجولات', 10, 50, 1)}${numeric('write', 'وقت الكتابة بالثواني', 15, 90, 5)}${numeric('vote', 'وقت التصويت بالثواني', 10, 60, 5)}
- <div class="pair"><label><input type="checkbox" name="powers" ${o.powers ? 'checked' : ''}> القدرات</label><label><input type="checkbox" name="fun" ${o.fun ? 'checked' : ''}> التعليقات الساخرة</label></div>
- <div class="line"><strong>فئات الأسئلة</strong><button type="button" data-do="all">تحديد الكل</button></div>
- <div class="topics">${(room?.cats || Object.keys(topics)).map((k) => `<label><input type="checkbox" name="cats" value="${k}" ${o.cats.includes(k) ? 'checked' : ''}>${category(k)}</label>`).join('')}</div>
+ <p class="small">بكل جولة منسحبلكن فئة تلقائياً من الفئات المتاحة.</p>
  <button class="btn primary full">${i(edit ? 'check' : 'plus')}${edit ? 'حفظ الإعدادات' : 'إنشاء الغرفة'}</button></form>`,
   );
 }
@@ -144,7 +152,7 @@ function help() {
     'كيف نلعب؟',
     `<ol class="guide">
  <li>افتح غرفة وشارك الرمز مع الشلّة. اللعب من شخصين، والكأس من ٣ لاعبين متصلين بالنهاية.</li>
- <li>كل دور، واحد بيختار فئة للكل. اكتب جواب غلط بس مقنع. إذا كتبت الحقيقة إلك نقطتين وبتتخطّى التصويت.</li>
+ <li>كل جولة بتبلّش بسؤال من فئة بتنسحب تلقائياً. اكتب جواب غلط بس مقنع. إذا كتبت الحقيقة إلك نقطتين وبتتخطّى التصويت.</li>
  <li>اختار الحقيقة من بين الكذبات والفخاخ. إلك نقطتين عالصح ونقطة عن كل حدا صدّقك. الكذبات المتطابقة بتنحسب لكل أصحابها.</li>
  <li><b>الدبل</b> مرّة بكل عشر جولات، فعّله مع كذبتك لتضاعف نقاط الخداع.</li>
  <li><b>المحقّق</b> مرتين بكل عشر جولات من ٣ لاعبين. خمّن مين كتب جواب معيّن بعد التصويت لتربح نقطتين.</li>
@@ -199,18 +207,12 @@ function render() {
  ${button('share', 'انسخ رابط الدعوة', 'link')}</div>
  <div class="line"><strong>اللاعبون · ${r.players.length}/16</strong>${host ? button('edit', 'الإعدادات', 'settings') : ''}</div>
  ${roster(r)}
- <p class="small">${r.opts.rounds} جولة · كتابة ${r.opts.write} ث · تصويت ${r.opts.vote} ث · ${r.opts.cats.length} فئة</p>
+ <p class="small">${r.opts.rounds} جولة · كتابة ${r.opts.write} ث · تصويت ${r.opts.vote} ث · فئات تلقائية</p>
  ${host ? button('start', r.players.length < 2 ? 'بانتظار لاعب تاني' : 'بلّش اللعبة', 'play', 'primary full', r.players.length < 2 ? 'disabled' : '') : wait}
  ${r.players.length < 3 ? '<p class="small">الكؤوس من ٣ لاعبين، واللعب الثنائي للتسلية.</p>' : ''}`;
       break;
-    case 'pick':
-      content = `<h2>${r.picker === r.me ? 'اختار فئة السؤال' : getName(r.picker) + ' عم يختار الفئة'}</h2>
- <div class="grid">${r.choices.map((k) => button('pick', category(k), '', 'tile', 'data-id="' + k + '" ' + (r.picker === r.me ? '' : 'disabled'))).join('')}</div>`;
-      break;
     case 'recycle':
-      content =
-        '<h2>خلّصنا الجديد بهالفئة</h2><p>رح نسحب سؤال شافه حدا قبل، بس ما مرق بهالمباراة.</p>' +
-        (host ? button('recycle', 'كمّل', 'play', 'primary') : wait);
+      content = '<h2>خلّصنا الأسئلة الجديدة</h2><p>رح يطلع سؤال شافه حدا قبل، بس ما مرق بهالمباراة.</p>';
       break;
     case 'write':
       content = spectate
@@ -348,9 +350,7 @@ function adopt(next) {
     if (dialog.open) dialog.close();
     if (prev)
       sound(
-        { pick: 'question', write: 'open', vote: 'select', reveal: 'bong', final: 'confirmation' }[
-          room.phase
-        ] || 'click',
+        { write: 'open', vote: 'select', reveal: 'bong', final: 'confirmation' }[room.phase] || 'click',
       );
     window.scrollTo(0, 0);
   }
@@ -463,7 +463,7 @@ const actions = {
   sound() {
     muted = !muted;
     cache.mute = muted ? 'yes' : 'no';
-    if (muted) soundFiles.forEach((x) => x.pause());
+    if (muted) effects.stop();
     else sound('click');
     soundBtn();
   },
@@ -496,16 +496,9 @@ const actions = {
   create: () => readName() && settings(false),
   edit: () => settings(true),
   close: () => dialog.close(),
-  all() {
-    const boxes = [...document.querySelectorAll('[name="cats"]')],
-      v = !boxes.every((x) => x.checked);
-    boxes.forEach((x) => (x.checked = v));
-  },
   share: () => copy(new URL('?room=' + room.code, location.href).href),
   code: () => copy(room.code),
   start: () => send('start'),
-  pick: (cat) => send('choose', { cat }),
-  recycle: () => send('choose'),
   vote: (key) => send('play', { key }),
   skip: () => send('play'),
   next: () => send('next'),
@@ -528,11 +521,29 @@ const actions = {
     ),
   remove: (target) => send('kick', { target }),
 };
+// Let quick taps finish the downstroke even when pointerup arrives before paint.
+const pressTimers = new WeakMap();
+document.addEventListener(
+  'pointerdown',
+  (e) => {
+    const btn = e.target.closest('button:enabled');
+    if (!btn || e.button !== 0 || !e.isPrimary) return;
+    pressSound(btn);
+    clearTimeout(pressTimers.get(btn));
+    btn.classList.add('pressing');
+    pressTimers.set(
+      btn,
+      setTimeout(() => btn.classList.remove('pressing'), 85),
+    );
+  },
+  { passive: true },
+);
 document.addEventListener('click', (e) => {
-  const btn = e.target.closest('button[data-do]');
+  const btn = e.target.closest('button:enabled');
   if (!btn) return;
+  if (e.detail === 0 || !window.PointerEvent) pressSound(btn);
   const act = btn.dataset.do;
-  if (act !== 'sound' && !act.startsWith('av')) sound('click');
+  if (!act) return;
   Promise.resolve()
     .then(() => actions[act](btn.dataset.id))
     .catch(report);
@@ -553,17 +564,10 @@ document.addEventListener('submit', (e) => {
   switch (e.target.id) {
     case 'settings': {
       const prefs = {
-        cats: f.getAll('cats'),
         rounds: +f.get('rounds'),
         write: +f.get('write'),
         vote: +f.get('vote'),
-        fun: f.has('fun'),
-        powers: f.has('powers'),
       };
-      if (!prefs.cats.length) {
-        notice('اختار فئة واحدة عالأقل');
-        return;
-      }
       send(room ? 'settings' : 'create', { name: username, avatar: av, opts: prefs });
       break;
     }
