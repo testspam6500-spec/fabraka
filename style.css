@@ -84,18 +84,56 @@ button {
   cursor: pointer;
   background: none;
   padding: 0;
-  transition:
-    transform 0.16s,
-    filter 0.16s;
   color: inherit;
   font-weight: 600;
+  touch-action: manipulation;
+  transition:
+    translate 240ms cubic-bezier(0.22, 1, 0.36, 1),
+    scale 260ms cubic-bezier(0.2, 1.28, 0.4, 1),
+    box-shadow 215ms cubic-bezier(0.22, 1, 0.36, 1),
+    filter 160ms ease-out;
 }
-button:hover:not(:disabled) {
-  filter: brightness(1.14);
-  transform: translateY(-2px);
+@media (hover: hover) and (pointer: fine) {
+  button:enabled:hover {
+    filter: brightness(1.07);
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    button:enabled:hover {
+      translate: 0 -1px;
+    }
+  }
 }
-button:active:not(:disabled) {
-  transform: translateY(2px);
+button:enabled:is(:active, .pressing) {
+  filter: brightness(0.98);
+  transition-duration: 80ms;
+  transition-timing-function: cubic-bezier(0.22, 0.7, 0.32, 1);
+}
+@media (prefers-reduced-motion: no-preference) {
+  button:enabled:is(:active, .pressing) {
+    translate: 0 1px;
+    scale: 0.97;
+  }
+  button:is(.primary, .purple):enabled:is(:active, .pressing) {
+    translate: 0 3px;
+    scale: 0.99;
+    box-shadow:
+      inset 0 2px var(--shine),
+      0 2px var(--edge),
+      0 5px #1b0d32;
+  }
+  button:is(.tile, .soft):enabled:is(:active, .pressing) {
+    scale: 0.985;
+    box-shadow: 0 1px #1e1038;
+  }
+  .face .pic.switching {
+    animation: switch-avatar 245ms cubic-bezier(0.2, 1.25, 0.4, 1);
+  }
+  @keyframes switch-avatar {
+    from {
+      opacity: 0.75;
+      scale: 0.91;
+    }
+  }
 }
 button:disabled {
   cursor: default;
@@ -385,18 +423,21 @@ input::placeholder {
   color: #28123c;
   background: linear-gradient(#ffe36b, #ffc329);
   border: 1px solid #ffea90;
-  box-shadow:
-    inset 0 2px #fff9b7,
-    0 5px #d77a1f,
-    0 9px #1b0d32;
+  --shine: #fff9b7;
+  --edge: #d77a1f;
 }
 .purple {
   color: white;
   background: linear-gradient(#a069fe, #7336e7);
   border: 1px solid #bb89ff;
+  --shine: #ce9dfb66;
+  --edge: #4e22ab;
+}
+.primary,
+.purple {
   box-shadow:
-    inset 0 2px #ce9dfb66,
-    0 5px #4e22ab,
+    inset 0 2px var(--shine),
+    0 5px var(--edge),
     0 9px #1b0d32;
 }
 .soft,
@@ -459,8 +500,18 @@ dialog::backdrop {
 .dialogTop h2 {
   font-size: 2rem;
 }
-dialog[open] {
-  animation: intro 0.25s ease-out;
+@media (prefers-reduced-motion: no-preference) {
+  dialog[open] {
+    animation: intro 245ms cubic-bezier(0.16, 1, 0.3, 1);
+  }
+  dialog[open]::backdrop {
+    animation: shade 185ms ease-out;
+  }
+}
+@keyframes shade {
+  from {
+    opacity: 0;
+  }
 }
 @keyframes intro {
   from {
