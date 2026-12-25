@@ -260,22 +260,21 @@ function render() {
  ${r.players.length < 3 ? '<p class="small">الكؤوس من ٣ لاعبين، واللعب الثنائي للتسلية.</p>' : ''}`;
       break;
     case 'pick': {
-      const mine = r.me === r.picker;
+      if (r.me !== r.picker) {
+        const picker = r.players.find((p) => p.id === r.picker);
+        content =
+          '<div class="pickerWait" role="status">' +
+          (picker ? profileButton(picker, pic(picker.avatar), 'turnFace') : '') +
+          '<h2>' +
+          getName(r.picker) +
+          ' عم يختار الفئة</h2>' +
+          '<div class="waitDots" aria-hidden="true"><i></i><i></i><i></i></div></div>';
+        break;
+      }
       content =
-        '<h2>' +
-        (mine ? 'دورك تختار الفئة' : getName(r.picker) + ' عم يختار الفئة') +
-        '</h2>' +
-        '<div class="choices">' +
+        '<h2>دورك تختار الفئة</h2><div class="choices">' +
         r.choices
-          .map((k) =>
-            button(
-              'pick',
-              category(k),
-              '',
-              'tile topic',
-              'data-id="' + k + '" ' + (mine ? '' : 'disabled'),
-            ),
-          )
+          .map((k) => button('pick', category(k), '', 'tile topic', 'data-id="' + k + '"'))
           .join('') +
         '</div><p class="small">إذا خلص الوقت اللعبة بتختار تلقائياً.</p>';
       break;
@@ -418,7 +417,7 @@ function adopt(next) {
       pulseTimer = setTimeout(sync, 110);
     });
     const version = new URLSearchParams(location.search).get('v');
-    history.replaceState(null, '', location.pathname + (version === '5' ? '?v=5' : ''));
+    history.replaceState(null, '', location.pathname + (version === '6' ? '?v=6' : ''));
     invite = '';
   }
   if (prev?.step !== room.step) {
@@ -616,7 +615,7 @@ const actions = {
   },
   edit: () => settings(true),
   close: () => dialog.close(),
-  share: () => copy(new URL('?v=5&room=' + room.code, location.href).href),
+  share: () => copy(new URL('?v=6&room=' + room.code, location.href).href),
   code: () => copy(room.code),
   start: () => send('start'),
   vote: (key) => send('play', { key }),
