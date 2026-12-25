@@ -39,7 +39,6 @@ const fields = {
 };
 const phase = {
   lobby: 'انتظار',
-  pick: 'اختيار',
   write: 'كتابة',
   vote: 'تصويت',
   detect: 'تحقيق',
@@ -112,10 +111,15 @@ async function show() {
    <p>إطفاء الزر وحفظ الإعدادات بيوقف كل التعليقات حتى بالمباريات الحالية.</p>
    <div class="fields">${check('royal', 'تعليقات مالك', c.royal)}${check('entry', 'تعليقات الدخول', c.entry)}${check('revenge', 'تعليقات الثأر', c.revenge)}${num('rate', 'التعليقات العادية %', c.rate, 100)}${num('special', 'تعليقات مالك عند حدث يخصّه %', c.special, 100)}</div>
    <h3>النقاط والقدرات للمباريات الجديدة</h3>
-   <p>عدد المحاولات لكل عشر جولات</p><div class="fields">${Object.entries(scores)
+   <div class="master">${check('powers', 'تفعيل المحقّق والدبل', c.powers)}</div>
+   <p>عدد المحاولات لكل عشر جولات. حط صفر لإيقاف قدرة لحالها.</p><div class="fields">${Object.entries(
+     scores,
+   )
      .map(([k, v]) => num(k, v, c[k], 10))
      .join('')}</div>
-   <h3>الفئات المتاحة</h3><div class="fields">${Object.entries(topics)
+   <h3>الفئات المتاحة للسحب التلقائي</h3><p>بتنطبق تغييرات الفئات والقدرات على المباريات اللي بتبدأ بعد الحفظ.</p><div class="fields">${Object.entries(
+     topics,
+   )
      .map(([k, v]) => check(k, v, !c.disabled.includes(k)))
      .join('')}</div>`,
     );
@@ -320,7 +324,7 @@ async function submit(e) {
   }
   if (op === 'config') {
     const settings = { disabled: Object.keys(state.topics).filter((k) => !f.has(k)) };
-    for (const k of ['on', 'royal', 'entry', 'revenge']) settings[k] = f.has(k);
+    for (const k of ['on', 'powers', 'royal', 'entry', 'revenge']) settings[k] = f.has(k);
     for (const k of ['rate', 'special', ...Object.keys(scores)]) settings[k] = +o[k];
     return update(op, { settings });
   }
