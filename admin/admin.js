@@ -39,6 +39,7 @@ const fields = {
 };
 const phase = {
   lobby: 'انتظار',
+  pick: 'اختيار الفئة',
   write: 'كتابة',
   vote: 'تصويت',
   detect: 'تحقيق',
@@ -117,7 +118,7 @@ async function show() {
    )
      .map(([k, v]) => num(k, v, c[k], 10))
      .join('')}</div>
-   <h3>الفئات المتاحة للسحب التلقائي</h3><p>بتنطبق تغييرات الفئات والقدرات على المباريات اللي بتبدأ بعد الحفظ.</p><div class="fields">${Object.entries(
+   <h3>الفئات المتاحة للاختيار داخل المباراة</h3><p>بتنطبق تغييرات الفئات والقدرات على المباريات اللي بتبدأ بعد الحفظ.</p><div class="fields">${Object.entries(
      topics,
    )
      .map(([k, v]) => check(k, v, !c.disabled.includes(k)))
