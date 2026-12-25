@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1440" height="920" viewBox="0 0 1440 920" fill="none">
+<defs><path id="s" d="M0-20Q2-2 17 0Q1 2 0 20Q-2 2-17 0Q-1-2 0-20Z"/><path id="b" d="M0 0L-16 34L-2 30L-8 59L19 17L4 21L13 1Z"/><path id="l" d="M0 0q17-15 25 4t23-2t22 1" stroke-width="6" stroke-linecap="round"/></defs>
+<use href="#s" x="119" y="317" fill="#fbb742"/><use href="#s" x="146" y="343" fill="#a064f2" transform="translate(56 135) scale(.6)"/>
+<use href="#s" x="712" y="700" fill="#ad6dfc"/><use href="#s" x="1320" y="608" fill="#fbac44"/>
+<use href="#s" x="598" y="138" fill="#b381ff"/><use href="#s" x="1034" y="840" fill="#7b46ca"/>
+<use href="#b" transform="translate(1260 200) rotate(17)" fill="#7542ba"/><use href="#b" transform="translate(89 588) rotate(-36)" fill="#8651cd"/>
+<use href="#l" transform="translate(446 810) rotate(-22)" stroke="#8446d1"/><use href="#l" transform="translate(708 270) rotate(-36) scale(.7)" stroke="#51c7c4"/>
+<circle cx="1370" cy="411" r="11" stroke="#7b56d6" stroke-width="6"/><circle cx="214" cy="760" r="9" stroke="#44a1ac" stroke-width="5"/>
+<g stroke-linecap="round" stroke-width="6"><path stroke="#c897f9" d="M1159 721l25 4m-27 7l14 9"/><path stroke="#e6933f" d="M247 162l-8-15m-4 24l-17-11"/></g></svg>
