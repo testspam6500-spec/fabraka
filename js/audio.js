@@ -18,7 +18,7 @@ export function createEffects() {
     clip.preload = 'auto';
     fallback.set(key, clip);
   }
-  for (const key of ['click', 'select', 'open', 'tick', 'bong', 'confirmation', 'error']) {
+  for (const key of ['click', 'select', 'question', 'open', 'tick', 'bong', 'confirmation', 'error']) {
     const url = 'assets/' + key + '_001.wav';
     if (!context) prepareFallback(key, url);
     else

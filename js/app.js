@@ -1,5 +1,5 @@
 import { api, listen, local, escapeHtml as h, svg as i, errorText } from './api.js';
-import { createEffects } from './audio.js';
+import { createEffects } from './audio.js?v=4';
 import { topics } from './topics.js';
 const $ = (q) => document.querySelector(q),
   view = $('#view'),
@@ -23,7 +23,6 @@ let busy = false,
   pending = false,
   offset = 0,
   stamp = '',
-  signal,
   timeout,
   noticeTimer,
   pulseTimer;
@@ -142,8 +141,9 @@ function settings(edit) {
   popup(
     edit ? 'إعدادات الغرفة' : 'أنشئ غرفة',
     `<form id="settings">
+ ${!edit && username.trim().length < 2 ? '<label>اسم اللاعب<input name="player" autocomplete="nickname" minlength="2" maxlength="18" placeholder="اكتب اسمك هون" required></label>' : ''}
  ${numeric('rounds', 'عدد الجولات', 10, 50, 1)}${numeric('write', 'وقت الكتابة بالثواني', 15, 90, 5)}${numeric('vote', 'وقت التصويت بالثواني', 10, 60, 5)}
- <p class="small">بكل جولة منسحبلكن فئة تلقائياً من الفئات المتاحة.</p>
+ <p class="small">اختيار الفئة بيكون جوّا اللعبة، كل جولة دور حدا.</p>
  <button class="btn primary full">${i(edit ? 'check' : 'plus')}${edit ? 'حفظ الإعدادات' : 'إنشاء الغرفة'}</button></form>`,
   );
 }
@@ -152,7 +152,7 @@ function help() {
     'كيف نلعب؟',
     `<ol class="guide">
  <li>افتح غرفة وشارك الرمز مع الشلّة. اللعب من شخصين، والكأس من ٣ لاعبين متصلين بالنهاية.</li>
- <li>كل جولة بتبلّش بسؤال من فئة بتنسحب تلقائياً. اكتب جواب غلط بس مقنع. إذا كتبت الحقيقة إلك نقطتين وبتتخطّى التصويت.</li>
+ <li>كل جولة واحد منكن بيختار من خمس فئات عشوائية. بعد ١٨ ثانية اللعبة بتختار عنه. اكتب جواب غلط بس مقنع. إذا كتبت الحقيقة إلك نقطتين وبتتخطّى التصويت.</li>
  <li>اختار الحقيقة من بين الكذبات والفخاخ. إلك نقطتين عالصح ونقطة عن كل حدا صدّقك. الكذبات المتطابقة بتنحسب لكل أصحابها.</li>
  <li><b>الدبل</b> مرّة بكل عشر جولات، فعّله مع كذبتك لتضاعف نقاط الخداع.</li>
  <li><b>المحقّق</b> مرتين بكل عشر جولات من ٣ لاعبين. خمّن مين كتب جواب معيّن بعد التصويت لتربح نقطتين.</li>
@@ -173,7 +173,7 @@ async function profile(name) {
   const p = await api('profile', { name });
   popup(
     'ملفّ ' + h(p.name),
-    `<div class="stats"><div>🏆<b>${p.cups}</b>الكؤوس</div><div>🎯<b>${p.percent}%</b>نسبة الفوز</div></div>
+    `<div class="stats"><div>🏆<b>${p.cups}</b>الكؤوس</div><div>🎮<b>${p.played}</b>إجمالي المباريات</div></div>
  <div class="row">أكتر شخص خدعك <strong>${h(p.nemesis)}</strong></div>
  <h3>الألقاب</h3><div class="tags">${p.titles.map((t) => '<span>' + h(t) + '</span>').join('') || 'لسّا ما فتحت أي لقب'}</div>
  <p class="small">${p.targets.map((x) => h(x.title) + ' · ' + x.count + ' ' + { wins: 'فوز', truth: 'إجابة صحيحة', fooled: 'كذبة صدّقتها' }[x.field]).join('<br>')}</p>`,
@@ -190,11 +190,43 @@ const roster = (r, rank = false) =>
  ${rank ? '<em>' + (p.gain ? '+' + p.gain : '') + '</em><strong>' + p.score + '</strong>' : r.host === r.me && p.id !== r.me ? '<button data-do="kick" data-id="' + h(p.id) + '" aria-label="إزالة اللاعب">' + i('x') + '</button>' : ''}</div>`,
     )
     .join('');
+function playerTag(p, boosted = false) {
+  if (!p) return '';
+  return (
+    '<span class="playerTag">' +
+    pic(p.avatar) +
+    '<bdi>' +
+    h(p.name) +
+    '</bdi>' +
+    (boosted ? ' ⚡' : '') +
+    '</span>'
+  );
+}
+function questionVisual(q) {
+  if (!q?.visual || !/^[md]\d+$/.test(q.visual)) return '';
+  const label =
+    q.cat === 'geo'
+      ? q.type === 'دولة'
+        ? 'الدولة المطلوبة ملوّنة بالأصفر'
+        : 'دبوس يحدّد موقعاً على الخريطة'
+      : 'رسم توضيحي للسؤال';
+  return (
+    '<button type="button" class="visual" data-do="zoom" aria-label="تكبير الصورة"><svg viewBox="0 0 400 184" role="img" aria-label="' +
+    label +
+    '"><use href="assets/atlas.svg?v=4#' +
+    q.visual +
+    '"/></svg><span aria-hidden="true">⤢</span></button>'
+  );
+}
 function render() {
   const r = room,
     host = r.host === r.me,
     player = r.players.find((p) => p.id === r.me);
   document.body.classList.add('gaming');
+  const tag = (id, boost = false) => {
+    const person = r.players.find((p) => p.id === id);
+    return person ? playerTag(person, boost) : getName(id);
+  };
   const spectate = r.tie && !r.tie.includes(r.me);
   const rules = r.rules || {};
   const wait = '<p class="waiting">بانتظار باقي الشلّة…</p>';
@@ -207,12 +239,33 @@ function render() {
  ${button('share', 'انسخ رابط الدعوة', 'link')}</div>
  <div class="line"><strong>اللاعبون · ${r.players.length}/16</strong>${host ? button('edit', 'الإعدادات', 'settings') : ''}</div>
  ${roster(r)}
- <p class="small">${r.opts.rounds} جولة · كتابة ${r.opts.write} ث · تصويت ${r.opts.vote} ث · فئات تلقائية</p>
+ <p class="small">${r.opts.rounds} جولة · كتابة ${r.opts.write} ث · تصويت ${r.opts.vote} ث</p>
  ${host ? button('start', r.players.length < 2 ? 'بانتظار لاعب تاني' : 'بلّش اللعبة', 'play', 'primary full', r.players.length < 2 ? 'disabled' : '') : wait}
  ${r.players.length < 3 ? '<p class="small">الكؤوس من ٣ لاعبين، واللعب الثنائي للتسلية.</p>' : ''}`;
       break;
+    case 'pick': {
+      const mine = r.me === r.picker;
+      content =
+        '<h2>' +
+        (mine ? 'دورك تختار الفئة' : getName(r.picker) + ' عم يختار الفئة') +
+        '</h2>' +
+        '<div class="choices">' +
+        r.choices
+          .map((k) =>
+            button(
+              'pick',
+              category(k),
+              '',
+              'tile topic',
+              'data-id="' + k + '" ' + (mine ? '' : 'disabled'),
+            ),
+          )
+          .join('') +
+        '</div><p class="small">إذا خلص الوقت اللعبة بتختار تلقائياً.</p>';
+      break;
+    }
     case 'recycle':
-      content = '<h2>خلّصنا الأسئلة الجديدة</h2><p>رح يطلع سؤال شافه حدا قبل، بس ما مرق بهالمباراة.</p>';
+      content = '<h2>خلّصنا الأسئلة الجديدة بهالفئة</h2><p>رح يطلع سؤال شافه حدا قبل، بس ما مرق بهالمباراة.</p>';
       break;
     case 'write':
       content = spectate
@@ -229,8 +282,18 @@ function render() {
       content =
         spectate || player.done
           ? (r.right ? '<h3>عرفتها من الأول!</h3>' : '') + wait
-          : '<h3>أي جواب هو الصح؟</h3><div class="grid">' +
-            r.cards.map((c) => button('vote', h(c.text), '', 'tile', 'data-id="' + c.key + '"')).join('') +
+          : '<h3>أي جواب هو الصح؟</h3><div class="choices answers">' +
+            r.cards
+              .map((c, n) =>
+                button(
+                  'vote',
+                  '<span class="num" aria-hidden="true">' + (n + 1) + '</span><bdi>' + h(c.text) + '</bdi>',
+                  '',
+                  'tile',
+                  'data-id="' + c.key + '"',
+                ),
+              )
+              .join('') +
             '</div>';
       break;
     case 'detect':
@@ -262,8 +325,8 @@ function render() {
             n,
           ) => `<div class="clue ${c.right ? 'yes' : ''}" style="--delay:${Math.max(0, n * 560 - (Date.now() + offset - r.start))}ms">
  <b>${h(c.text)}</b><em>${c.right ? 'حقيقة' : c.authors.length ? 'مفبركة' : 'فخ'}</em>
- ${c.authors.length ? '<span>كتابة ' + c.authors.map((id) => getName(id) + (r.boost.includes(id) ? ' ⚡' : '')).join('، ') + '</span>' : ''}
- ${c.victims.length ? '<small>' + (c.right ? 'عرفها ' : 'صدّقها ') + c.victims.map(getName).join('، ') + '</small>' : ''}</div>`,
+ ${c.authors.length ? '<div class="whoLine">فبركها ' + c.authors.map((id) => tag(id, r.boost.includes(id))).join('') + '</div>' : ''}
+ ${c.victims.length ? '<div class="whoLine victims">' + (c.right ? 'عرفها ' : 'صدّقها ') + c.victims.map((id) => tag(id)).join('') + '</div>' : ''}</div>`,
         )
         .join('')}</div>
  ${r.fact ? '<p>' + h(r.fact) + '</p>' : ''}<h3>${r.hit === true ? 'نجح التحقيق! ' : r.hit === false ? 'للأسف، تحقيق غلط. ' : ''}نقاطك بالجولة +${player.gain}</h3><div class="pair">${host ? button('next', 'الترتيب', 'trophy') : ''}${r.reported ? '<small>وصل البلاغ</small>' : button('report', 'بلّغ عن السؤال', 'circle-help')}</div>`;
@@ -293,7 +356,7 @@ function render() {
       content = `<div class="champ"><div class="win-burst" aria-hidden="true"></div>${i('trophy')}${champ ? pic(champ.avatar) : ''}<h2>مبروك يا ${getName(r.winner)}!</h2>${r.ranked ? 'انضاف الكاس لسجلّك' : 'انتهت المباراة بلا كأس'}</div>
    <div class="award">🐍 أكبر كذّاب<b>${most('tricks')}</b></div>
    <div class="award">🤡 أكتر واحد صدّق كذبات<b>${most('fooled')}</b></div>
-   <div class="award">💣 أقوى فبركة${r.best ? '<b>«' + h(r.best.text) + '»</b><span>' + r.best.names.map(h).join('، ') + '</span>' : '<b>—</b>'}</div>
+   <div class="award">💣 أقوى فبركة${r.best ? '<b>«' + h(r.best.text) + '»</b><span>' + r.best.names.map((name) => playerTag(r.players.find((p) => p.name === name)) || h(name)).join(' ') + '</span>' : '<b>—</b>'}</div>
    <details><summary>الترتيب النهائي</summary>${roster(r, true)}</details>${replay}`;
       break;
     }
@@ -301,10 +364,10 @@ function render() {
   const working = ['write', 'vote', 'detect'].includes(r.phase);
   view.innerHTML = `<div class="arena panel">
  <div class="line"><span>${r.end ? (r.tie ? 'جولة فاصلة' : 'الجولة ' + r.round + ' / ' + r.opts.rounds) : 'فبركة'}</span>
- ${r.end ? '<strong id="time"></strong>' : ''}
+ ${r.end ? '<strong id="time" role="timer"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="13" r="8.5"/><path d="M9 2H15M12 2V5M18 7L20 5M12 13V8"/></svg><bdi></bdi></strong>' : ''}
  <button data-do="exit" class="exit">${i('log-out')} خروج</button></div>
- ${r.end ? '<progress id="timebar" max="1"></progress>' : ''}
- ${r.asked && !['rank', 'final', 'cancel'].includes(r.phase) ? '<div class="question"><small>' + category(r.asked.cat) + ' · ' + h(r.asked.type) + '</small><h2>' + h(r.asked.text) + '</h2></div>' : ''}
+ ${r.end ? '<div id="timebar" aria-hidden="true"><div></div></div>' : ''}
+ ${r.asked && !['rank', 'final', 'cancel'].includes(r.phase) ? '<div class="question"><small>' + category(r.asked.cat) + ' · ' + h(r.asked.type) + '</small><h2>' + h(r.asked.text) + '</h2>' + questionVisual(r.asked) + '</div>' : ''}
  ${spectate && r.end ? '<p>عم تتفرّج عالفاصلة</p>' : ''}${content}
  ${
    working
@@ -328,13 +391,14 @@ function render() {
  <div id="joke" role="status">${h(r.joke)}</div>
  <div class="react">${emotions.map((e, j) => '<button data-do="react" data-id="' + j + '">' + e + '</button>').join('')}</div>
  </div>`;
-  tick();
+  setupClock();
 }
 function adopt(next) {
   const prev = room;
   room = next;
   temp.code = room.code;
-  offset = room.now - Date.now();
+  const measured = room.now - Date.now();
+  offset = prev?.step === room.step ? Math.max(offset, measured) : measured;
   if (!prev || prev.channel !== room.channel) {
     listen(room.channel, () => {
       clearTimeout(pulseTimer);
@@ -350,7 +414,9 @@ function adopt(next) {
     if (dialog.open) dialog.close();
     if (prev)
       sound(
-        { write: 'open', vote: 'select', reveal: 'bong', final: 'confirmation' }[room.phase] || 'click',
+        { pick: 'question', write: 'open', vote: 'select', reveal: 'bong', final: 'confirmation' }[
+          room.phase
+        ] || 'click',
       );
     window.scrollTo(0, 0);
   }
@@ -437,14 +503,46 @@ async function sync() {
   }
 }
 let secTick = -1;
-function tick() {
-  if (!room?.end || !$('#time')) return;
-  const left = Math.max(0, room.end - Date.now() - offset),
+const motion = matchMedia('(prefers-reduced-motion: no-preference)');
+const timeLeft = () => Math.max(0, room.end - Date.now() - offset);
+function setupClock() {
+  const fill = $('#timebar > div');
+  if (!room.end || !fill) return;
+  const left = timeLeft();
+  const ratio = Math.min(1, left / (room.end - room.start));
+  if (motion.matches && fill.animate && left > 0) {
+    fill.animate([{ transform: 'scaleX(' + ratio + ')' }, { transform: 'scaleX(0)' }], {
+      duration: left,
+      fill: 'forwards',
+      easing: 'linear',
+    });
+  }
+  tick(true);
+}
+function tick(force = false) {
+  if (!room?.end) return;
+  const badge = $('#time');
+  if (!badge) return;
+  const left = timeLeft(),
     s = Math.ceil(left / 1000);
-  $('#time').textContent = s + ' ث';
-  $('#timebar').value = Math.min(1, left / (room.end - room.start));
-  if (s !== secTick && s <= 3 && s) sound('tick');
-  secTick = s;
+  if (force || s !== secTick) {
+    const label = badge.querySelector('bdi');
+    label.textContent = s + ' ث';
+    badge.parentElement.parentElement.dataset.urgency = s <= 5 ? 'last' : s <= 10 ? 'soon' : 'calm';
+    const fill = $('#timebar > div');
+    if (!motion.matches || !fill.animate || !left)
+      fill.style.transform = 'scaleX(' + Math.min(1, left / (room.end - room.start)) + ')';
+    if (!force && motion.matches && label.animate)
+      label.animate(
+        [
+          { transform: 'translateY(-3px)', opacity: 0.64 },
+          { transform: 'translateY(0)', opacity: 1 },
+        ],
+        { duration: 180, easing: 'ease-out' },
+      );
+    if (s !== secTick && s <= 3 && s) sound('tick');
+    secTick = s;
+  }
   if (!left && Date.now() > (timeout || 0)) {
     timeout = Date.now() + 1100;
     sync();
@@ -493,10 +591,18 @@ const actions = {
   weekly: () => board(true),
   help,
   join: () => readName() && joinDialog(),
-  create: () => readName() && settings(false),
+  create: () => {
+    username = $('#name').value.trim();
+    settings(false);
+  },
+  pick: (cat) => send('choose', { cat }),
+  zoom: () => {
+    const svg = $('.visual svg');
+    if (svg) popup('الصورة', '<div class="zoomed">' + svg.outerHTML + '</div>');
+  },
   edit: () => settings(true),
   close: () => dialog.close(),
-  share: () => copy(new URL('?room=' + room.code, location.href).href),
+  share: () => copy(new URL('?v=4&room=' + room.code, location.href).href),
   code: () => copy(room.code),
   start: () => send('start'),
   vote: (key) => send('play', { key }),
@@ -563,12 +669,23 @@ document.addEventListener('submit', (e) => {
   const f = new FormData(e.target);
   switch (e.target.id) {
     case 'settings': {
+      if (!room) {
+        if (f.has('player')) $('#name').value = String(f.get('player')).trim();
+        if (!readName()) return;
+      }
       const prefs = {
         rounds: +f.get('rounds'),
         write: +f.get('write'),
         vote: +f.get('vote'),
       };
-      send(room ? 'settings' : 'create', { name: username, avatar: av, opts: prefs });
+      const submit = e.target.querySelector('button.primary');
+      submit.disabled = true;
+      const original = submit.innerHTML;
+      submit.textContent = room ? 'عم نحفظ…' : 'عم ننشئ الغرفة…';
+      send(room ? 'settings' : 'create', { name: username, avatar: av, opts: prefs }).finally(() => {
+        submit.disabled = false;
+        submit.innerHTML = original;
+      });
       break;
     }
     case 'joinForm':
@@ -586,7 +703,7 @@ window.addEventListener('online', sync);
 document.addEventListener('visibilitychange', () => {
   if (!document.hidden) sync();
 });
-setInterval(tick, 250);
+setInterval(tick, 150);
 setInterval(sync, local ? 850 : 6500);
 home();
 if (invite) {
