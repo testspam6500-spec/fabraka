@@ -1,5 +1,5 @@
 import { api, listen, local, escapeHtml as h, svg as i, errorText } from './api.js';
-import { createEffects } from './audio.js?v=4';
+import { createEffects } from './audio.js?v=8';
 import { topics } from './topics.js';
 import { questionVisual, openVisual } from './visual.js';
 const $ = (q) => document.querySelector(q),
@@ -54,6 +54,7 @@ for (const event of ['pointerdown', 'pointerup', 'keydown', 'click']) {
 function soundBtn() {
   const b = $('#audio');
   b.innerHTML = i(muted ? 'volume-x' : 'volume-2');
+  b.setAttribute('aria-pressed', String(!muted));
   b.title = muted ? 'تشغيل الصوت' : 'إطفاء الصوت';
   b.setAttribute('aria-label', b.title);
 }
@@ -153,10 +154,12 @@ function help() {
     'كيف نلعب؟',
     `<ol class="guide">
  <li>افتح غرفة وشارك الرمز مع الشلّة. اللعب من شخصين، والكأس من ٣ لاعبين متصلين بالنهاية.</li>
- <li>كل جولة واحد منكن بيختار من خمس فئات عشوائية. بعد ١٨ ثانية اللعبة بتختار عنه. اكتب جواب غلط بس مقنع. إذا كتبت الحقيقة إلك نقطتين وبتتخطّى التصويت.</li>
+ <li>كل جولة واحد منكن بيختار من خمس فئات عشوائية. بعد ١٨ ثانية اللعبة بتختار عنه. اكتب جواب غلط بس مقنع. إذا كتبت الحقيقة بتتخطّى التصويت وبتاخد نقطتين إذا ما فعّلت الدبل.</li>
  <li>اختار الحقيقة من بين الكذبات والفخاخ. كذبتك عليها علامة «جوابك» وما فيك تصوّت إلها. إلك نقطتين عالصح ونقطة عن كل حدا صدّقك. الكذبات المتطابقة بتنحسب لكل أصحابها.</li>
- <li><b>الدبل</b> مرّة بكل عشر جولات، فعّله مع كذبتك لتضاعف نقاط الخداع.</li>
- <li><b>المحقّق</b> مرتين بكل عشر جولات من ٣ لاعبين. خمّن مين كتب جواب معيّن بعد التصويت لتربح نقطتين.</li>
+ <li><b>الدبل</b> مرّة بالمباراة. بيضاعف نقاط الخداع، بس إذا كتبت الحقيقة مع الدبل بتنصرف المحاولة وبتاخد صفر عالجواب.</li>
+ <li><b>المحقّق</b> مرتين بالمباراة من ٣ لاعبين. خمّن مين كتب جواب معيّن بعد التصويت لتربح نقطتين.</li>
+ <li>بتقدر تفوت والمباراة شغّالة. بتشارك من الجولة الجاية، ووجهك العشوائي بيضلّ معك لنهاية المباراة.</li>
+ <li>إذا فوّتّ جولة كاملة بلا كتابة ولا تصويت، بيتوقّف دورك مؤقتاً. اضغط «رجّعني للعب» لتشارك من جديد.</li>
  <li>إذا تعادلتوا عالصدارة، جولة فاصلة بينكم بلا قدرات. اللي بيجمع أعلى مجموع بيفوز.</li>
  </ol><p class="small">هاي القيم الافتراضية. الإحصائيات مشتركة بالاسم، فاختار لقب بيميّزك.</p>${button('close', 'فهمت اللعبة', 'check', 'primary full')}`,
   );
@@ -206,7 +209,7 @@ const roster = (r, rank = false) =>
     .sort((a, b) => (rank ? b.score - a.score : 0))
     .map(
       (p, n) => `
- <div class="row ${r.me === p.id ? 'mine' : ''}">${rank ? '<b>' + (n + 1) + '</b>' : ''}${profileButton(p, pic(p.avatar) + '<span><bdi>' + h(p.name) + '</bdi>' + (r.me === p.id ? '<small>أنت</small>' : '') + (p.id === r.host ? ' 👑' : '') + (p.online ? '' : ' · فاصل') + '</span>', 'seat')}
+ <div class="row ${r.me === p.id ? 'mine' : ''}">${rank ? '<b>' + (n + 1) + '</b>' : ''}${profileButton(p, pic(p.avatar) + '<span><bdi>' + h(p.name) + '</bdi>' + (r.me === p.id ? '<small>أنت</small>' : '') + (p.id === r.host ? ' 👑' : '') + (p.away ? ' · مستريح' : p.pending ? ' · متفرّج' : p.online ? '' : ' · فاصل') + '</span>', 'seat')}
  ${rank ? '<em>' + (p.gain ? '+' + p.gain : '') + '</em><strong>' + p.score + '</strong>' : r.host === r.me && p.id !== r.me ? '<button data-do="kick" data-id="' + h(p.id) + '" aria-label="إزالة اللاعب">' + i('x') + '</button>' : ''}</div>`,
     )
     .join('');
@@ -227,7 +230,20 @@ function render() {
     const person = r.players.find((p) => p.id === id);
     return person ? playerTag(person, boost) : getName(id);
   };
-  const spectate = r.tie && !r.tie.includes(r.me);
+  const tieViewer = r.tie && !r.tie.includes(r.me);
+  const spectate = tieViewer || player.pending || player.away;
+  const inPlay = !['lobby', 'final', 'cancel'].includes(r.phase);
+  const noMoreTurns = r.round >= r.opts.rounds && r.phase !== 'pause' && (!r.tie || tieViewer);
+  const standby = !spectate || !inPlay ? '' :
+    '<div class="standby" role="status">' + (
+      tieViewer ? 'عم تتفرّج عالجولة الفاصلة' :
+      noMoreTurns ? 'هالجولة الأخيرة. بتشارك بالمباراة الجاية.' :
+      player.away ? 'وقّفنا دورك مؤقتاً، ونقاطك محفوظة.' + button('resume', 'رجّعني للعب', 'play', 'primary') :
+      'إنت مع الشلّة! بتشارك من الجولة الجاية.'
+    ) + '</div>';
+  const truthMessage = r.doubleTruth
+    ? '<h3>كتبت الصح مع الدبل، راحت المحاولة وصفر عالجواب.</h3>'
+    : '<h3>كتبت الحقيقة! +' + r.rules?.correct + ' بلا تصويت</h3>';
   const rules = r.rules || {};
   const wait = '<p class="waiting">بانتظار باقي الشلّة…</p>';
   const replay = host ? button('reset', 'العودة لغرفة الانتظار', 'rotate-ccw', 'primary full') : '';
@@ -239,10 +255,13 @@ function render() {
  ${button('share', 'انسخ رابط الدعوة', 'link')}</div>
  <div class="line"><strong>اللاعبون · ${r.players.length}/16</strong>${host ? button('edit', 'الإعدادات', 'settings') : ''}</div>
  ${roster(r)}
- <p class="profileHint">اضغط عالاسم أو الصورة لتشوف ملفّ اللاعب.</p>
+ <p class="profileHint">اضغط عالاسم أو الصورة لتشوف ملفّ اللاعب. أول ما نبلّش، منوزّع وجوه عشوائية للمباراة.</p>
  <p class="small">${r.opts.rounds} جولة · كتابة ${r.opts.write} ث · تصويت ${r.opts.vote} ث</p>
  ${host ? button('start', r.players.length < 2 ? 'بانتظار لاعب تاني' : 'بلّش اللعبة', 'play', 'primary full', r.players.length < 2 ? 'disabled' : '') : wait}
  ${r.players.length < 3 ? '<p class="small">الكؤوس من ٣ لاعبين، واللعب الثنائي للتسلية.</p>' : ''}`;
+      break;
+    case 'pause':
+      content = '<h2>ناطرين لاعب تاني</h2><p>أول ما يصير في لاعبين جاهزين منكمّل بنفس النقاط.</p>' + roster(r);
       break;
     case 'pick': {
       if (r.me !== r.picker) {
@@ -273,16 +292,16 @@ function render() {
         ? wait
         : player.done
           ? (r.right
-              ? '<h3>كتبت الحقيقة! +' + rules.correct + ' بلا تصويت</h3>'
+              ? truthMessage
               : '<h3>وصلت فبركتك!</h3>') + wait
           : `<form id="bluff"><label>اكتب كذبة مقنعة<input id="draft" autocomplete="off" maxlength="64" required value="${h(draft)}" placeholder="جوابك المفبرك…"></label>
- ${r.opts.powers && !r.tie && r.doubles < rules.doubleUses ? `<label class="power"><input type="checkbox" id="boost" ${boost ? 'checked' : ''}>⚡ دبل نقاط الخداع · باقي ${rules.doubleUses - r.doubles}</label>` : ''}
+ ${r.opts.powers && !r.tie && r.doubles < rules.doubleUses ? `<label class="power"><input type="checkbox" id="boost" ${boost ? 'checked' : ''}>⚡ دبل نقاط الخداع · باقي ${rules.doubleUses - r.doubles}</label><small class="doubleWarning">إذا كتبت الصح مع الدبل، بتاخد صفر عالجواب.</small>` : ''}
  <button class="btn primary full">${i('send')} مرّقها</button></form>`;
       break;
     case 'vote':
       content =
         spectate || player.done
-          ? (r.right ? '<h3>عرفتها من الأول!</h3>' : '') + wait
+          ? (r.right ? truthMessage : '') + wait
           : '<h3>أي جواب هو الصح؟</h3><div class="choices answers">' +
             r.cards
               .map((c, n) =>
@@ -309,7 +328,7 @@ function render() {
           : `<h3>🕵️ المحقّق · باقي ${rules.detectUses - r.detects}</h3><p>اختار كذبة وخمّن مين كتبها (+${rules.detect})</p>
  <form id="detect"><select id="card" required><option value="">اختار الإجابة</option>${r.cards.map((c) => '<option value="' + c.key + '" ' + (c.key === detectKey ? 'selected' : '') + '>' + h(c.text) + '</option>').join('')}</select>
  <select id="target" required><option value="">مين صاحبها؟</option>${r.players
-   .filter((p) => p.id !== r.me)
+   .filter((p) => p.id !== r.me && !p.pending && !p.away)
    .map(
      (p) =>
        '<option value="' +
@@ -335,7 +354,7 @@ function render() {
  ${c.victims.length ? '<div class="whoLine victims">' + (c.right ? 'عرفها ' : 'صدّقها ') + c.victims.map((id) => tag(id)).join('') + '</div>' : ''}</div>`,
         )
         .join('')}</div>
- ${r.fact ? '<p>' + h(r.fact) + '</p>' : ''}<h3>${r.hit === true ? 'نجح التحقيق! ' : r.hit === false ? 'للأسف، تحقيق غلط. ' : ''}نقاطك بالجولة +${player.gain}</h3><div class="pair">${host ? button('next', 'الترتيب', 'trophy') : ''}${r.reported ? '<small>وصل البلاغ</small>' : button('report', 'بلّغ عن السؤال', 'circle-help')}</div>`;
+ ${r.doubleTruth ? '<p>كتبت الصح مع الدبل · صفر عالجواب</p>' : ''}${r.fact ? '<p>' + h(r.fact) + '</p>' : ''}<h3>${r.hit === true ? 'نجح التحقيق! ' : r.hit === false ? 'للأسف، تحقيق غلط. ' : ''}نقاطك بالجولة +${player.gain}</h3><div class="pair">${host ? button('next', 'الترتيب', 'trophy') : ''}${r.reported ? '<small>وصل البلاغ</small>' : button('report', 'بلّغ عن السؤال', 'circle-help')}</div>`;
       break;
     case 'rank':
       content =
@@ -374,19 +393,21 @@ function render() {
  <button data-do="exit" class="exit">${i('log-out')} خروج</button></div>
  ${r.end ? '<div id="timebar" aria-hidden="true"><div></div></div>' : ''}
  <aside id="joke" hidden><img src="assets/logo.svg" width="42" height="42" alt=""><p role="status" aria-live="polite"></p><button type="button" data-do="hideJoke" aria-label="إخفاء التعليق">${i('x')}</button></aside>
- ${r.asked && !['rank', 'final', 'cancel'].includes(r.phase) ? '<div class="question"><small>' + category(r.asked.cat) + ' · ' + h(r.asked.type) + '</small><h2>' + h(r.asked.text) + '</h2>' + questionVisual(r.asked) + '</div>' : ''}
- ${spectate && r.end ? '<p>عم تتفرّج عالفاصلة</p>' : ''}${content}
+ ${standby}
+ ${r.asked && !['rank', 'final', 'cancel'].includes(r.phase) ? '<div class="question"><small>' + category(r.asked.cat) + ' · ' + h(r.asked.type) + '</small><h2>' + h(r.asked.text) + '</h2>' + (r.asked.hint ? '<div class="mapHint">' + h(r.asked.hint) + '</div>' : '') + questionVisual(r.asked) + '</div>' : ''}
+ ${content}
  ${
    working
      ? '<div class="ready">' +
        r.players
-         .filter((p) => !r.tie || r.tie.includes(p.id))
+         .filter((p) => !p.away && !p.pending && (!r.tie || r.tie.includes(p.id)))
          .map((p) => profileButton(p, pic(p.avatar), p.done ? 'ok' : ''))
          .join('') +
        '</div>'
      : ''
  }
  <div class="react">${emotions.map((e, j) => '<button data-do="react" data-id="' + j + '">' + e + '</button>').join('')}</div>
+ ${inPlay ? '<button type="button" class="inviteLive" data-do="share" aria-label="انسخ رابط الدعوة">' + i('link') + ' دعوة · <bdi dir="ltr">' + h(r.code) + '</bdi></button>' : ''}
  </div>`;
   setupClock();
 }
@@ -430,7 +451,7 @@ function adopt(next) {
       pulseTimer = setTimeout(sync, 110);
     });
     const version = new URLSearchParams(location.search).get('v');
-    history.replaceState(null, '', location.pathname + (version === '7' ? '?v=7' : ''));
+    history.replaceState(null, '', location.pathname + (version === '8' ? '?v=8' : ''));
     invite = '';
   }
   if (prev?.step !== room.step) {
@@ -590,8 +611,12 @@ const actions = {
     muted = !muted;
     cache.mute = muted ? 'yes' : 'no';
     if (muted) effects.stop();
-    else sound('click');
+    else {
+      effects.unlock();
+      sound('confirmation');
+    }
     soundBtn();
+    notice(muted ? 'انكتم الصوت' : 'اشتغل الصوت');
   },
   home() {
     if (room) actions.exit();
@@ -631,9 +656,10 @@ const actions = {
   zoom: () => openVisual(dialog, popup, room.asked),
   edit: () => settings(true),
   close: () => dialog.close(),
-  share: () => copy(new URL('?v=7&room=' + room.code, location.href).href),
+  share: () => copy(new URL('?v=8&room=' + room.code, location.href).href),
   code: () => copy(room.code),
   start: () => send('start'),
+  resume: () => send('resume'),
   vote: (key) => send('play', { key }),
   skip: () => send('play'),
   next: () => send('next'),
@@ -731,7 +757,10 @@ document.addEventListener('submit', (e) => {
 });
 window.addEventListener('online', sync);
 document.addEventListener('visibilitychange', () => {
-  if (!document.hidden) sync();
+  if (!document.hidden) {
+    if (!muted) effects.unlock();
+    sync();
+  }
 });
 setInterval(tick, 150);
 setInterval(sync, local ? 850 : 6500);
