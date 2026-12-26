@@ -764,12 +764,58 @@ small {
   height: 42px;
   font-size: 1.4rem;
 }
-#joke:not(:empty) {
-  margin: 15px 0;
-  background: #ffcf3b19;
-  color: #ffe179;
-  padding: 13px;
-  border-radius: 12px;
+#joke[hidden] {
+  display: none;
+}
+#joke {
+  position: sticky;
+  top: max(10px, env(safe-area-inset-top));
+  z-index: 5;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px;
+  margin: 0 auto 20px;
+  color: #2d1749;
+  background: linear-gradient(110deg, #fff4b8, #ffdc60);
+  border: 2px solid #fff3b2;
+  border-radius: 18px;
+  box-shadow:
+    0 4px 0 #c78024,
+    0 9px 18px #16072d85;
+  text-align: start;
+}
+#joke p {
+  font-size: 1.12rem;
+  font-weight: 750;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+#joke button {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  background: #40235817;
+}
+#joke .icon {
+  width: 18px;
+  height: 18px;
+}
+@media (max-width: 520px) {
+  #joke {
+    padding: 9px 8px;
+    gap: 7px;
+    border-radius: 15px;
+  }
+  #joke img {
+    width: 32px;
+    height: 32px;
+  }
+  #joke p {
+    font-size: 1rem;
+    line-height: 1.55;
+  }
 }
 .question {
   margin-bottom: 16px;
@@ -1254,7 +1300,7 @@ summary {
   align-items: center;
   gap: 6px;
   max-width: 100%;
-  padding: 3px 4px 3px 10px;
+  padding: 3px 10px 3px 4px;
   border-radius: 24px;
   color: #fff;
   font-weight: 550;
@@ -1290,14 +1336,13 @@ summary {
 }
 .visual {
   margin: 12px auto 0;
-  width: min(100%, 380px);
+  width: 100%;
   cursor: zoom-in;
 }
-.visual svg,
-.zoomed svg {
+.visual svg {
   width: 100%;
   height: auto;
-  aspect-ratio: 400/184;
+  aspect-ratio: 340/184;
   display: block;
 }
 .visual span {
@@ -1311,9 +1356,7 @@ summary {
   width: 28px;
   color: white;
 }
-dialog:has(.zoomed) {
-  width: min(94vw, 880px);
-}
+
 dialog {
   max-height: min(92svh, 92dvh);
   overscroll-behavior: contain;
@@ -1653,5 +1696,90 @@ dialog {
       translate: 0 -6px;
       opacity: 1;
     }
+  }
+}
+
+@media (max-width: 520px) {
+  .visual {
+    width: calc(100% + 12px);
+    margin-inline: -6px;
+  }
+}
+dialog[open]:has(.zoomed) {
+  position: fixed;
+  inset: 0;
+  margin: 0;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  gap: 12px;
+  grid-template-columns: minmax(0, 1fr);
+  width: 100%;
+  max-width: 100%;
+  height: 100vh;
+  height: 100dvh;
+  max-height: none;
+  box-sizing: border-box;
+  padding: max(env(safe-area-inset-top), 12px) max(env(safe-area-inset-right), 10px)
+    max(env(safe-area-inset-bottom), 12px) max(env(safe-area-inset-left), 10px);
+  border: 0;
+  border-radius: 0;
+  background: linear-gradient(#29164f, #180d38);
+  overflow: hidden;
+}
+html:has(dialog[open] .zoomed) {
+  overflow: hidden;
+}
+dialog:has(.zoomed) .dialogTop {
+  margin: 0 4px;
+}
+#mapTime {
+  color: var(--green);
+}
+.zoomed {
+  touch-action: none;
+  overscroll-behavior: contain;
+  min-height: 0;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.zoomed svg {
+  display: block;
+  pointer-events: none;
+  width: 100%;
+  height: 100%;
+}
+.zoomTools {
+  display: flex;
+  justify-content: center;
+  gap: 10px;
+}
+.zoomTools button {
+  border: 1px solid #ffffff35;
+  border-radius: 15px;
+  background: #593698;
+  min-width: 50px;
+  height: 48px;
+  padding: 0 15px;
+  font-size: 1.6rem;
+}
+.zoomTools button:nth-child(2) {
+  font-size: 1rem;
+}
+.zoomTools button:last-child {
+  background: var(--yellow);
+  color: var(--ink);
+}
+@media (max-height: 430px) {
+  dialog[open]:has(.zoomed) {
+    gap: 3px;
+    padding-block: 5px;
+  }
+  dialog:has(.zoomed) .dialogTop h2 {
+    font-size: 1.25rem;
+  }
+  .zoomTools button,
+  dialog:has(.zoomed) .round {
+    height: 35px;
+    min-width: 39px;
   }
 }
