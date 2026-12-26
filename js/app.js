@@ -1,6 +1,7 @@
 import { api, listen, local, escapeHtml as h, svg as i, errorText } from './api.js';
 import { createEffects } from './audio.js?v=4';
 import { topics } from './topics.js';
+import { questionVisual, openVisual } from './visual.js';
 const $ = (q) => document.querySelector(q),
   view = $('#view'),
   dialog = $('dialog');
@@ -213,24 +214,8 @@ function playerTag(p, boosted = false) {
   if (!p) return '';
   return profileButton(
     p,
-    pic(p.avatar) + '<bdi>' + h(p.name) + '</bdi>' + (boosted ? ' ⚡' : ''),
+    '<bdi>' + h(p.name) + '</bdi>' + pic(p.avatar) + (boosted ? ' ⚡' : ''),
     'playerTag',
-  );
-}
-function questionVisual(q) {
-  if (!q?.visual || !/^[md]\d+$/.test(q.visual)) return '';
-  const label =
-    q.cat === 'geo'
-      ? q.type === 'دولة'
-        ? 'الدولة المطلوبة ملوّنة بالأصفر'
-        : 'دبوس يحدّد موقعاً على الخريطة'
-      : 'رسم توضيحي للسؤال';
-  return (
-    '<button type="button" class="visual" data-do="zoom" aria-label="تكبير الصورة"><svg viewBox="0 0 400 184" role="img" aria-label="' +
-    label +
-    '"><use href="assets/atlas.svg?v=4#' +
-    q.visual +
-    '"/></svg><span aria-hidden="true">⤢</span></button>'
   );
 }
 function render() {
@@ -388,6 +373,7 @@ function render() {
  ${r.end ? '<strong id="time" role="timer"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="13" r="8.5"/><path d="M9 2H15M12 2V5M18 7L20 5M12 13V8"/></svg><bdi></bdi></strong>' : ''}
  <button data-do="exit" class="exit">${i('log-out')} خروج</button></div>
  ${r.end ? '<div id="timebar" aria-hidden="true"><div></div></div>' : ''}
+ <aside id="joke" hidden><img src="assets/logo.svg" width="42" height="42" alt=""><p role="status" aria-live="polite"></p><button type="button" data-do="hideJoke" aria-label="إخفاء التعليق">${i('x')}</button></aside>
  ${r.asked && !['rank', 'final', 'cancel'].includes(r.phase) ? '<div class="question"><small>' + category(r.asked.cat) + ' · ' + h(r.asked.type) + '</small><h2>' + h(r.asked.text) + '</h2>' + questionVisual(r.asked) + '</div>' : ''}
  ${spectate && r.end ? '<p>عم تتفرّج عالفاصلة</p>' : ''}${content}
  ${
@@ -400,10 +386,37 @@ function render() {
        '</div>'
      : ''
  }
- <div id="joke" role="status">${h(r.joke)}</div>
  <div class="react">${emotions.map((e, j) => '<button data-do="react" data-id="' + j + '">' + e + '</button>').join('')}</div>
  </div>`;
   setupClock();
+}
+let hiddenComment = '';
+let lastComment = '';
+function showComment() {
+  const bubble = $('#joke');
+  if (!room.joke) {
+    bubble.hidden = true;
+    hiddenComment = lastComment = '';
+    return;
+  }
+  const key = room.channel + room.joke;
+  if (key === hiddenComment) {
+    bubble.hidden = true;
+    return;
+  }
+  const line = bubble.querySelector('p');
+  if (line.textContent !== room.joke) line.textContent = room.joke;
+  bubble.hidden = false;
+  if (key !== lastComment && motion.matches && bubble.animate) {
+    bubble.animate(
+      [
+        { opacity: 0, transform: 'translateY(-9px) scale(.97)' },
+        { opacity: 1, transform: 'none' },
+      ],
+      { duration: 280, easing: 'cubic-bezier(.18,.88,.25,1.2)' },
+    );
+  }
+  lastComment = key;
 }
 function adopt(next) {
   const prev = room;
@@ -417,7 +430,7 @@ function adopt(next) {
       pulseTimer = setTimeout(sync, 110);
     });
     const version = new URLSearchParams(location.search).get('v');
-    history.replaceState(null, '', location.pathname + (version === '6' ? '?v=6' : ''));
+    history.replaceState(null, '', location.pathname + (version === '7' ? '?v=7' : ''));
     invite = '';
   }
   if (prev?.step !== room.step) {
@@ -446,7 +459,7 @@ function adopt(next) {
       if (input && position != null) input.setSelectionRange(position, position);
     }
   }
-  $('#joke').textContent = room.joke;
+  showComment();
   if (room.react && room.react.at > lastReact && room.now - room.react.at < 3500) {
     lastReact = room.react.at;
     notice(room.react.name + ' ' + emotions[room.react.i]);
@@ -541,6 +554,8 @@ function tick(force = false) {
   if (force || s !== secTick) {
     const label = badge.querySelector('bdi');
     label.textContent = s + ' ث';
+    const mapTime = $('#mapTime');
+    if (mapTime) mapTime.textContent = label.textContent;
     badge.parentElement.parentElement.dataset.urgency = s <= 5 ? 'last' : s <= 10 ? 'soon' : 'calm';
     const fill = $('#timebar > div');
     if (!motion.matches || !fill.animate || !left)
@@ -608,14 +623,15 @@ const actions = {
     username = $('#name').value.trim();
     settings(false);
   },
-  pick: (cat) => send('choose', { cat }),
-  zoom: () => {
-    const svg = $('.visual svg');
-    if (svg) popup('الصورة', '<div class="zoomed">' + svg.outerHTML + '</div>');
+  hideJoke() {
+    hiddenComment = lastComment;
+    $('#joke').hidden = true;
   },
+  pick: (cat) => send('choose', { cat }),
+  zoom: () => openVisual(dialog, popup, room.asked),
   edit: () => settings(true),
   close: () => dialog.close(),
-  share: () => copy(new URL('?v=6&room=' + room.code, location.href).href),
+  share: () => copy(new URL('?v=7&room=' + room.code, location.href).href),
   code: () => copy(room.code),
   start: () => send('start'),
   vote: (key) => send('play', { key }),
