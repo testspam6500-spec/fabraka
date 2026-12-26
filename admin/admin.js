@@ -40,6 +40,7 @@ const fields = {
 const phase = {
   lobby: 'انتظار',
   pick: 'اختيار الفئة',
+  pause: 'بانتظار لاعب',
   write: 'كتابة',
   vote: 'تصويت',
   detect: 'تحقيق',
@@ -113,7 +114,7 @@ async function show() {
    <div class="fields">${check('royal', 'تعليقات مالك', c.royal)}${check('entry', 'تعليقات الدخول', c.entry)}${check('revenge', 'تعليقات الثأر', c.revenge)}${num('rate', 'التعليقات العادية %', c.rate, 100)}${num('special', 'تعليقات مالك عند حدث يخصّه %', c.special, 100)}</div>
    <h3>النقاط والقدرات للمباريات الجديدة</h3>
    <div class="master">${check('powers', 'تفعيل المحقّق والدبل', c.powers)}</div>
-   <p>عدد المحاولات لكل عشر جولات. حط صفر لإيقاف قدرة لحالها.</p><div class="fields">${Object.entries(
+   <p>عدد المحاولات للمباراة كاملة. حط صفر لإيقاف قدرة لحالها. كتابة الحقيقة مع الدبل بتستهلك المحاولة وبتعطي صفر عالجواب.</p><div class="fields">${Object.entries(
      scores,
    )
      .map(([k, v]) => num(k, v, c[k], 10))
