@@ -1,4 +1,5 @@
 import { client, local, api, errorText, escapeHtml as h } from '../js/api.js';
+import { questionVisual } from '../js/visual.js?v=10';
 const $ = (q) => document.querySelector(q),
   tab = $('#tab');
 const labels = {
@@ -85,13 +86,39 @@ const options = (obj, value) =>
     .join('');
 const save = '<button class="btn primary">حفظ</button>';
 const form = (name, html) => '<form data-form="' + name + '">' + html + save + '</form>';
+let maps;
+function preview(form) {
+  const { cat, text, type, visual } = form.elements;
+  const geo = cat.value === 'geo';
+  const pin = geo ? visual.value : form.dataset.original;
+  visual.disabled = !geo;
+  visual.parentElement.hidden = !geo;
+  const map = maps?.find((m) => m.visual === pin);
+  const country = geo && map?.type === 'دولة' && type.value.trim() === 'دولة';
+  form.querySelector('.questionPreview').innerHTML = '<small>معاينة للاعبين</small><p>' +
+    h(country ? 'شو اسم الدولة الملوّنة بالأصفر؟' : text.value || 'اكتب السؤال') + '</p>' +
+    questionVisual({ cat: cat.value, visual: pin, type: type.value.trim() }, true) +
+    (map ? '<small>الخريطة المختارة · ' + h(map.a) + ' · ' + h(map.type) + '</small>' : '');
+}
 function edit(q = {}) {
+  const choices = (maps || []).map((m) =>
+    '<option value="' + h(m.visual) + '" ' + (m.visual === q.visual ? 'selected' : '') + '>' +
+    h(m.type) + ' · ' + h(m.a) + '</option>').join('');
   return form(
     'question',
     `<input type="hidden" name="id" value="${h(q.id)}"><select name="cat" aria-label="الفئة">${options(state.topics, q.cat || cat)}</select>
  ${input('text', 'السؤال', q.text)}<div class="fields">${input('a', 'الحقيقة', q.a)}${input('type', 'نوع الجواب', q.type)}</div>
- ${input('aliases', 'أجوبة مقبولة إضافية مفصولة بـ |', q.aliases?.join('|'), false)}${input('fact', 'معلومة بعد الكشف', q.fact, false)}`,
+ ${input('aliases', 'أجوبة مقبولة إضافية مفصولة بـ |', q.aliases?.join('|'), false)}${input('fact', 'معلومة بعد الكشف', q.fact, false)}
+ <label>الخريطة<select name="visual"><option value="">بدون خريطة</option>${choices}</select></label>
+ <div class="questionPreview" data-original="${h(q.visual)}" data-answer="${h(q.a)}"></div>`,
   );
+}
+function preparePreviews() {
+  for (const el of tab.querySelectorAll('form[data-form="question"]')) {
+    const box = el.querySelector('.questionPreview');
+    el.dataset.original = box.dataset.original;
+    preview(el);
+  }
 }
 async function show() {
   const { c, players, rooms, topics, log } = state;
@@ -126,6 +153,7 @@ async function show() {
      .join('')}</div>`,
     );
   } else if (page === 'bank') {
+    maps ??= await call('maps');
     const result = await call('search', { offset, query: keyword, cat });
     if (page !== 'bank') return;
     qs = result;
@@ -134,7 +162,10 @@ async function show() {
    <form data-form="find" class="tools"><input name="query" placeholder="بحث بالسؤال أو الجواب" value="${h(keyword)}"><select name="cat"><option value="">كل الفئات</option>${options(topics, cat)}</select><button class="btn purple">بحث</button></form>
    ${qs.map((q, j) => '<div class="row"><span>' + h(q.text) + '<br><small>' + h(topics[q.cat]) + ' · ' + h(q.a) + '</small></span>' + btn('تعديل', 'edit', j) + btn('حذف', 'delete', j) + '</div><div id="q' + j + '"></div>').join('') || '<p>ما في نتائج</p>'}
    <div class="tools">${offset ? btn('السابق', 'prev') : ''}${qs.length === 30 ? btn('التالي', 'next') : ''}</div>`;
+    preparePreviews();
   } else if (page === 'reports') {
+    maps ??= await call('maps');
+    if (page !== 'reports') return;
     qs = state.reports;
     tab.innerHTML =
       qs
@@ -297,6 +328,7 @@ async function click(e) {
   if (op === 'resolve') return update('resolve', { id });
   if (op === 'edit') {
     $('#q' + id).innerHTML = edit(qs[id]);
+    preparePreviews();
     return;
   }
   if (op === 'delete' && confirm('متأكد من حذف السؤال؟')) return update(op, { id: qs[id].id });
@@ -330,7 +362,19 @@ async function submit(e) {
     for (const k of ['rate', 'special', ...Object.keys(scores)]) settings[k] = +o[k];
     return update(op, { settings });
   }
-  if (op === 'question')
+  if (op === 'question') {
+    const box = e.target.querySelector('.questionPreview');
+    const previous = box.dataset.original;
+    if (o.cat === 'geo' && previous && !o.visual)
+      return status('اختار الخريطة المناسبة قبل الحفظ');
+    if ((previous?.startsWith('m') || o.visual) &&
+        (previous !== o.visual || box.dataset.answer !== o.a.trim())) {
+      const selected = maps.find((m) => m.visual === o.visual);
+      if (!confirm(selected
+        ? 'الجواب «' + o.a.trim() + '» والخريطة المعروضة «' + selected.a + '». راجعت التطابق؟'
+        : 'تغيير الفئة رح يشيل الخريطة من السؤال. متأكد؟')) return;
+      o.confirmMap = true;
+    }
     return update(op, {
       q: {
         ...o,
@@ -340,6 +384,7 @@ async function submit(e) {
           .filter(Boolean),
       },
     });
+  }
   if (op === 'import') return update(op, { entries: JSON.parse(o.entries) });
   if (op === 'joke') return update(op, { event, line: o.line });
   if (op === 'person') {
@@ -357,6 +402,9 @@ async function submit(e) {
 }
 document.onclick = (e) => click(e).catch(fail);
 document.onsubmit = (e) => submit(e).catch(fail);
+document.addEventListener('input', (e) => {
+  if (e.target.form?.dataset.form === 'question') preview(e.target.form);
+});
 document.onchange = (e) => {
   if (e.target.id === 'events') {
     event = e.target.value;
