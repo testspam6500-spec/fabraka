@@ -830,7 +830,7 @@ small {
 .question small {
   color: #fede78;
 }
-.standby, .mapHint {
+.standby {
   background: #142c40;
   color: #a7ffeb;
   border: 1px solid #368a8b;
@@ -839,8 +839,6 @@ small {
   line-height: 1.6;
   padding: 8px 12px;
   margin-bottom: 12px;
-}
-.standby {
   display: grid;
   gap: 10px;
   justify-items: center;
@@ -1390,6 +1388,32 @@ summary {
   line-height: 27px;
   width: 28px;
   color: white;
+}
+/* Leave the entire highlighted outline visible below the world locator. */
+.visual.countryMap {
+  padding-top: min(10%, 46px);
+}
+.visual.countryMap span {
+  top: 7px;
+  bottom: auto;
+}
+.visual .locator,
+.zoomed .locator {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  width: min(26%, 124px);
+  height: auto;
+  aspect-ratio: 2;
+  background: #282054;
+  border: 1px solid #8e7cc3;
+  border-radius: 10px;
+  pointer-events: none;
+}
+@media (orientation: landscape) {
+  .zoomed .locator {
+    display: none;
+  }
 }
 
 dialog {
