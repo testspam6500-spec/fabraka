@@ -1,7 +1,8 @@
 import { api, listen, local, escapeHtml as h, svg as i, errorText } from './api.js';
 import { createEffects } from './audio.js?v=8';
 import { topics } from './topics.js';
-import { questionVisual, openVisual } from './visual.js?v=9';
+import { questionVisual, openVisual } from './visual.js?v=10';
+import { conflictingInvite, deliver, received, roomCode, sameTurn, seatEnded, temporary } from './session.js?v=10';
 const $ = (q) => document.querySelector(q),
   view = $('#view'),
   dialog = $('dialog');
@@ -17,7 +18,19 @@ let muted = cache.mute === 'yes',
   av = Number(cache.avatar) || 0,
   username = cache.player || '',
   room = null;
-let invite = new URLSearchParams(location.search).get('room') || '';
+let invite = roomCode(new URLSearchParams(location.search).get('room'));
+if (invite.length !== 6) invite = '';
+let holdRestore = conflictingInvite(invite, temp.code);
+let reacting = false;
+function saved(key) {
+  try {
+    return JSON.parse(temp[key] || 'null');
+  } catch {
+    return null;
+  }
+}
+let outgoing = saved('outgoing');
+const turn = () => ({ code: room.code, channel: room.channel, me: room.me, step: room.step, phase: room.phase });
 const token = (temp.seat ||= crypto.randomUUID());
 let busy = false,
   syncing = false,
@@ -95,7 +108,7 @@ function home() {
   view.innerHTML = `<div class="home">
  <section class="hero">
  <div class="burst"></div>
- <img class="heroart" fetchpriority="high" src="assets/detective.png" alt="راكون محقّق بعدسة وأوراق لعب">
+ <img class="heroart" fetchpriority="high" src="assets/detective-640.webp" srcset="assets/detective-640.webp 640w, assets/detective-1200.webp 1200w" sizes="(max-width: 850px) min(94vw, 330px), min(52vw, 610px)" width="1328" height="1184" alt="راكون محقّق بعدسة وأوراق لعب">
  <h1 data-title="فبركة">فبركة</h1>
  <p>إذا ما بتعرفها، <strong>فبركها!</strong></p>
  </section>
@@ -107,7 +120,10 @@ function home() {
  <button class="round" data-do="avL" aria-label="الشخصية التالية">${i('chevron-left')}</button>
  </div>
  <label class="input">${i('user-round')}<input id="name" aria-label="اسم اللاعب" autocomplete="nickname" placeholder="اكتب اسمك هون" maxlength="18" value="${h(username)}"></label>
- ${button('create', 'أنشئ غرفة', 'circle-plus', 'primary full')}
+ ${holdRestore
+   ? '<p class="invitePrompt">عندك مقعد بالغرفة <bdi>' + h(temp.code) + '</bdi> ودعوة لغرفة تانية.</p>' +
+     button('returnRoom', 'ارجع لغرفتي', 'rotate-ccw', 'soft full')
+   : button('create', 'أنشئ غرفة', 'circle-plus', 'primary full')}
  ${button('join', invite ? 'انضم للغرفة ' + h(invite.slice(0, 6)) : 'انضم لغرفة', 'log-in', 'purple full')}
  <button class="my" data-do="profile">${i('medal')} ملفّي وإنجازاتي</button>
  </section></div>
@@ -132,7 +148,7 @@ function readName() {
 function joinDialog() {
   popup(
     'انضم لغرفة',
-    `<form id="joinForm"><label>رمز الغرفة<input id="code" class="code" dir="ltr" required maxlength="6" minlength="6" placeholder="ABC123" value="${h(invite.slice(0, 6))}" autocomplete="off"></label><button class="btn primary full">دخول الغرفة ${i('log-in')}</button></form>`,
+    `<form id="joinForm"><label>رمز الغرفة أو رابط الدعوة<input id="code" class="code" dir="ltr" required pattern="[A-Z0-9]{6}" placeholder="ABC123" value="${h(invite)}" autocomplete="off"></label><button class="btn primary full">دخول الغرفة ${i('log-in')}</button></form>`,
   );
   $('#code').focus();
 }
@@ -226,6 +242,9 @@ function render() {
     host = r.host === r.me,
     player = r.players.find((p) => p.id === r.me);
   document.body.classList.add('gaming');
+  const ready = r.players.filter((p) => p.online && !p.away && !p.pending && (!r.tie || r.tie.includes(p.id))).length;
+  const readyLine = '<p class="readyLine">الجاهزين · <bdi>' + ready + ' / ' + r.players.length +
+    '</bdi> <span>المضيف · ' + getName(r.host) + '</span></p>';
   const tag = (id, boost = false) => {
     const person = r.players.find((p) => p.id === id);
     return person ? playerTag(person, boost) : getName(id);
@@ -254,14 +273,14 @@ function render() {
  <div class="roomCode"><small>رمز الغرفة</small><button data-do="code" dir="ltr">${r.code} ${i('copy')}</button>
  ${button('share', 'انسخ رابط الدعوة', 'link')}</div>
  <div class="line"><strong>اللاعبون · ${r.players.length}/16</strong>${host ? button('edit', 'الإعدادات', 'settings') : ''}</div>
- ${roster(r)}
+ ${readyLine}${roster(r)}
  <p class="profileHint">اضغط عالاسم أو الصورة لتشوف ملفّ اللاعب. أول ما نبلّش، منوزّع وجوه عشوائية للمباراة.</p>
  <p class="small">${r.opts.rounds} جولة · كتابة ${r.opts.write} ث · تصويت ${r.opts.vote} ث</p>
- ${host ? button('start', r.players.length < 2 ? 'بانتظار لاعب تاني' : 'بلّش اللعبة', 'play', 'primary full', r.players.length < 2 ? 'disabled' : '') : wait}
+ ${host ? button('start', ready < 2 ? 'بانتظار لاعب تاني' : 'بلّش اللعبة', 'play', 'primary full', ready < 2 ? 'disabled' : '') : wait}
  ${r.players.length < 3 ? '<p class="small">الكؤوس من ٣ لاعبين، واللعب الثنائي للتسلية.</p>' : ''}`;
       break;
     case 'pause':
-      content = '<h2>ناطرين لاعب تاني</h2><p>أول ما يصير في لاعبين جاهزين منكمّل بنفس النقاط.</p>' + roster(r);
+      content = '<h2>ناطرين لاعب تاني</h2><p>أول ما يصير في لاعبين جاهزين منكمّل بنفس النقاط.</p>' + readyLine + roster(r);
       break;
     case 'pick': {
       if (r.me !== r.picker) {
@@ -301,7 +320,7 @@ function render() {
     case 'vote':
       content =
         spectate || player.done
-          ? (r.right ? truthMessage : '') + wait
+          ? (r.right ? truthMessage : !spectate && player.done ? '<h3>وصل تصويتك!</h3>' : '') + wait
           : '<h3>أي جواب هو الصح؟</h3><div class="choices answers">' +
             r.cards
               .map((c, n) =>
@@ -388,20 +407,21 @@ function render() {
   }
   const working = ['write', 'vote', 'detect'].includes(r.phase);
   view.innerHTML = `<div class="arena panel">
- <div class="line"><span>${r.end ? (r.tie ? 'جولة فاصلة' : 'الجولة ' + r.round + ' / ' + r.opts.rounds) : 'فبركة'}</span>
+ <div class="line${r.end ? ' roundClock' : ''}"><span>${r.end ? (r.tie ? 'جولة فاصلة' : 'الجولة ' + r.round + ' / ' + r.opts.rounds) : 'فبركة'}</span>
  ${r.end ? '<strong id="time" role="timer"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="13" r="8.5"/><path d="M9 2H15M12 2V5M18 7L20 5M12 13V8"/></svg><bdi></bdi></strong>' : ''}
  <button data-do="exit" class="exit">${i('log-out')} خروج</button></div>
  ${r.end ? '<div id="timebar" aria-hidden="true"><div></div></div>' : ''}
  <aside id="joke" hidden><img src="assets/logo.svg" width="42" height="42" alt=""><p role="status" aria-live="polite"></p><button type="button" data-do="hideJoke" aria-label="إخفاء التعليق">${i('x')}</button></aside>
  ${standby}
  ${r.asked && !['rank', 'final', 'cancel'].includes(r.phase) ? '<div class="question"><small>' + category(r.asked.cat) + ' · ' + h(r.asked.type) + '</small><h2>' + h(r.asked.text) + '</h2>' + questionVisual(r.asked) + '</div>' : ''}
+ ${working && !spectate && !player.done ? '<p id="sending" role="status" hidden>عم نثبّت اختيارك…</p>' : ''}
  ${content}
  ${
    working
-     ? '<div class="ready">' +
+     ? readyLine + '<div class="ready">' +
        r.players
          .filter((p) => !p.away && !p.pending && (!r.tie || r.tie.includes(p.id)))
-         .map((p) => profileButton(p, pic(p.avatar), p.done ? 'ok' : ''))
+         .map((p) => profileButton(p, pic(p.avatar), (p.done ? 'ok' : '') + (p.online ? '' : ' offlineSeat')))
          .join('') +
        '</div>'
      : ''
@@ -410,6 +430,15 @@ function render() {
  ${inPlay ? '<button type="button" class="inviteLive" data-do="share" aria-label="انسخ رابط الدعوة">' + i('link') + ' دعوة · <bdi dir="ltr">' + h(r.code) + '</bdi></button>' : ''}
  </div>`;
   setupClock();
+  showSending();
+}
+function showSending() {
+  const pendingPlay = !!room && sameTurn(room, outgoing);
+  if ($('#sending')) $('#sending').hidden = !pendingPlay;
+  for (const el of view.querySelectorAll('#bluff input, #bluff button, #detect select, #detect button, [data-do="skip"], [data-do="vote"]:not(.ownAnswer)')) {
+    el.disabled = pendingPlay;
+    el.classList.toggle('sendingVote', pendingPlay && el.dataset.do === 'vote' && el.dataset.id === outgoing.payload.key);
+  }
 }
 let hiddenComment = '';
 let lastComment = '';
@@ -442,7 +471,11 @@ function showComment() {
 function adopt(next) {
   const prev = room;
   room = next;
+  holdRestore = false;
   temp.code = room.code;
+  const accepted = outgoing && received(room, outgoing);
+  const missed = outgoing && !accepted && outgoing.channel === room.channel && !sameTurn(room, outgoing);
+  if (outgoing && (accepted || !sameTurn(room, outgoing))) clearOutgoing();
   const measured = room.now - Date.now();
   offset = prev?.step === room.step ? Math.max(offset, measured) : measured;
   if (!prev || prev.channel !== room.channel) {
@@ -450,13 +483,14 @@ function adopt(next) {
       clearTimeout(pulseTimer);
       pulseTimer = setTimeout(sync, 110);
     });
-    const version = new URLSearchParams(location.search).get('v');
-    history.replaceState(null, '', location.pathname + (version === '9' ? '?v=9' : ''));
+    history.replaceState(null, '', location.pathname + '?v=10');
     invite = '';
   }
-  if (prev?.step !== room.step) {
-    draft = '';
-    boost = false;
+  if (prev?.step !== room.step || prev.channel !== room.channel) {
+    const stored = saved('bluff');
+    if (!sameTurn(room, stored)) delete temp.bluff;
+    draft = sameTurn(room, stored) ? stored.text : '';
+    boost = sameTurn(room, stored) && stored.double;
     detectPlayer = detectKey = '';
     if (dialog.open) dialog.close();
     if (prev)
@@ -467,6 +501,7 @@ function adopt(next) {
       );
     window.scrollTo(0, 0);
   }
+  if (accepted) delete temp.bluff;
   const key = JSON.stringify({ ...room, now: 0, react: null, joke: '' });
   if (stamp !== key) {
     const el = document.activeElement,
@@ -485,7 +520,11 @@ function adopt(next) {
     lastReact = room.react.at;
     notice(room.react.name + ' ' + emotions[room.react.i]);
   }
-  $('#network').hidden = true;
+  if (missed) notice('انتهت المرحلة قبل ما يتأكّد الإرسال');
+  else if (accepted && prev?.step !== room.step) notice('وصل اختيارك ✓');
+  if (prev?.channel === room.channel && prev.host !== room.host)
+    notice('المضيف الجديد · ' + (room.players.find((p) => p.id === room.host)?.name || room.host));
+  $('#network').hidden = !outgoing;
 }
 dialog.addEventListener('close', () => {
   if ($('#notice')) document.body.append($('#notice'));
@@ -494,24 +533,83 @@ function back() {
   room = null;
   stamp = '';
   delete temp.code;
+  delete temp.bluff;
+  clearOutgoing();
   listen(null);
   dialog.close();
   home();
   $('#network').hidden = true;
 }
 function report(e) {
-  if (room && /غير موجودة|انتهى مقعدك/.test(e.message)) back();
+  if (room && seatEnded(e)) back();
   sound('error');
   notice(errorText(e));
 }
+function clearOutgoing() {
+  outgoing = null;
+  delete temp.outgoing;
+}
+function reconnect() {
+  $('#network').hidden = false;
+}
+async function sendReaction(i) {
+  if (!room || reacting || busy || outgoing) return;
+  reacting = true;
+  const original = room;
+  try {
+    const snapshot = await api('react', { code: room.code, step: room.step, token, i });
+    // A late reaction must never overwrite a vote or a newer sync.
+    if (!busy && original === room) adopt(snapshot);
+  } catch (e) {
+    if (!busy && original === room) notice(errorText(e));
+  } finally {
+    reacting = false;
+  }
+}
+async function submitPlay(payload) {
+  if (!room || busy) return;
+  if (!outgoing) {
+    outgoing = { ...turn(), requestId: crypto.randomUUID(), payload };
+    temp.outgoing = JSON.stringify(outgoing);
+  }
+  if (!sameTurn(room, outgoing)) return sync();
+  const { code, step, requestId } = outgoing;
+  busy = true;
+  showSending();
+  try {
+    const next = await deliver(api, { ...outgoing.payload, token, code, step, requestId }, timeLeft, reconnect);
+    // Older servers have no receipt field during a rolling deployment.
+    if (!next.receipt && next.players.some((p) => p.id === next.me && p.done) && next.step === step)
+      clearOutgoing();
+    adopt(next);
+  } catch (e) {
+    if (temporary(e)) {
+      reconnect();
+      pending = true;
+    } else {
+      clearOutgoing();
+      report(e);
+      pending = true;
+    }
+  } finally {
+    busy = false;
+    showSending();
+    if (pending) {
+      pending = false;
+      sync();
+    }
+  }
+}
 async function send(op, payload = {}) {
+  if (op === 'play') return submitPlay(payload);
+  if (op === 'react') return sendReaction(payload.i);
   if (busy) return;
   busy = true;
   try {
     const r = await api(op, { code: room?.code, step: room?.step, token, ...payload });
     if (op === 'leave') back();
     else {
-      if (op !== 'react') dialog.close();
+      dialog.close();
       adopt(r);
     }
   } catch (e) {
@@ -526,7 +624,7 @@ async function send(op, payload = {}) {
 }
 async function sync() {
   const code = room?.code || temp.code;
-  if (!code) return;
+  if (!code || holdRestore) return;
   if (busy || syncing) {
     pending = true;
     return;
@@ -535,12 +633,16 @@ async function sync() {
   const old = room;
   try {
     const next = await api('sync', { code, token });
-    if (!busy && old === room && temp.code === code) adopt(next);
+    if (!busy && old === room && temp.code === code) {
+      adopt(next);
+      if (outgoing && timeLeft() > 0) return submitPlay(outgoing.payload);
+    }
   } catch (e) {
-    if (e.status === 400) {
+    if (busy || old !== room || temp.code !== code) return;
+    if (seatEnded(e)) {
       back();
       notice(e.message);
-    } else $('#network').hidden = false;
+    } else reconnect();
   } finally {
     syncing = false;
     if (pending && !busy) {
@@ -644,6 +746,14 @@ const actions = {
   weekly: () => board(true),
   help,
   join: () => readName() && joinDialog(),
+  returnRoom: () => {
+    holdRestore = false;
+    invite = '';
+    history.replaceState(null, '', location.pathname + '?v=10');
+    home();
+    return sync();
+  },
+  retry: () => sync(),
   create: () => {
     username = $('#name').value.trim();
     settings(false);
@@ -656,7 +766,7 @@ const actions = {
   zoom: () => openVisual(dialog, popup, room.asked),
   edit: () => settings(true),
   close: () => dialog.close(),
-  share: () => copy(new URL('?v=9&room=' + room.code, location.href).href),
+  share: () => copy(new URL('?v=10&room=' + room.code, location.href).href),
   code: () => copy(room.code),
   start: () => send('start'),
   resume: () => send('resume'),
@@ -714,9 +824,11 @@ document.addEventListener('input', (e) => {
   const el = e.target;
   if (el.type === 'range') $('#' + el.name + 'Val').value = el.value;
   if (el.id === 'name') username = el.value;
-  if (el.id === 'code') el.value = el.value.toUpperCase().replace(/[^A-Z0-9]/g, '');
+  if (el.id === 'code') el.value = roomCode(el.value);
   if (el.id === 'draft') draft = el.value;
   if (el.id === 'boost') boost = el.checked;
+  if (room && (el.id === 'draft' || el.id === 'boost'))
+    temp.bluff = JSON.stringify({ ...turn(), text: draft, double: boost });
   if (el.id === 'card') detectKey = el.value;
   if (el.id === 'target') detectPlayer = el.value;
 });
@@ -745,7 +857,7 @@ document.addEventListener('submit', (e) => {
       break;
     }
     case 'joinForm':
-      send('join', { code: $('#code').value.toUpperCase(), name: username, avatar: av });
+      send('join', { code: roomCode($('#code').value), name: username, avatar: av });
       break;
     case 'bluff':
       send('play', { text: draft, double: boost });
@@ -756,6 +868,7 @@ document.addEventListener('submit', (e) => {
   }
 });
 window.addEventListener('online', sync);
+window.addEventListener('offline', () => { if (room) reconnect(); });
 document.addEventListener('visibilitychange', () => {
   if (!document.hidden) {
     if (!muted) effects.unlock();
@@ -765,7 +878,7 @@ document.addEventListener('visibilitychange', () => {
 setInterval(tick, 150);
 setInterval(sync, local ? 850 : 6500);
 home();
-if (invite) {
+if (invite && invite !== temp.code) {
   if (!username) {
     notice('اكتب اسمك لتفوت عالغرفة');
     $('#name').focus();

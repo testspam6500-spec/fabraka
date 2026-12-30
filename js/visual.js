@@ -4,14 +4,15 @@ const clamp = (x, min, max) => Math.max(min, Math.min(x, max));
 const center = (point, span, total) =>
   span >= total ? total / 2 : clamp(point, span / 2, total - span / 2);
 
-export function questionVisual(q) {
+export function questionVisual(q, preview = false) {
   if (!q?.visual || !/^[md]\d+$/.test(q.visual)) return '';
+  const assets = preview ? '../assets/' : 'assets/';
   const map = q.cat === 'geo';
   const pin = pins[q.visual];
   const country = map && q.type === 'دولة' && !pin;
   const locator = country
     ? '<svg class="locator" viewBox="0 0 380 190" aria-hidden="true">' +
-      '<use width="380" height="190" href="assets/locator.svg?v=1#' + q.visual + '"/></svg>'
+      '<use width="380" height="190" href="' + assets + 'locator.svg?v=1#' + q.visual + '"/></svg>'
     : '';
   const label = map
     ? pin
@@ -27,18 +28,17 @@ export function questionVisual(q) {
       '" r="3.8" stroke="#fff" stroke-width="1.4" fill="#d92054"/>'
     : '';
   return (
-    '<button type="button" class="visual' + (country ? ' countryMap' : '') + '" data-do="zoom" aria-label="' +
-    (map ? 'تكبير الخريطة' : 'تكبير الصورة') +
-    '">' +
+    (preview ? '<div' : '<button type="button" data-do="zoom" aria-label="' + (map ? 'تكبير الخريطة' : 'تكبير الصورة') + '"') +
+    ' class="visual' + (country ? ' countryMap' : '') + '">' +
     '<svg viewBox="' +
     left +
     ' 0 340 184" role="img" aria-label="' +
     label +
-    '"><use width="400" height="184" href="assets/atlas.svg?v=4#' +
+    '"><use width="400" height="184" href="' + assets + 'atlas.svg?v=4#' +
     q.visual +
     '"/>' +
     tip +
-    '</svg>' + locator + '<span aria-hidden="true">⤢</span></button>'
+    '</svg>' + locator + (preview ? '</div>' : '<span aria-hidden="true">⤢</span></button>')
   );
 }
 
