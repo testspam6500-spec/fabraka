@@ -8,10 +8,15 @@ export function questionVisual(q) {
   if (!q?.visual || !/^[md]\d+$/.test(q.visual)) return '';
   const map = q.cat === 'geo';
   const pin = pins[q.visual];
+  const country = map && q.type === 'دولة' && !pin;
+  const locator = country
+    ? '<svg class="locator" viewBox="0 0 380 190" aria-hidden="true">' +
+      '<use width="380" height="190" href="assets/locator.svg?v=1#' + q.visual + '"/></svg>'
+    : '';
   const label = map
     ? pin
       ? 'الدبوس يحدّد موقعاً على الخريطة'
-      : 'الدولة المطلوبة ملوّنة بالأصفر'
+      : 'الدولة بالأصفر، والنقطة عخريطة العالم بتبيّن موقعها التقريبي'
     : 'رسم توضيحي للسؤال';
   const left = clamp((pin?.[0] ?? 200) - 170, 0, 60);
   const tip = pin
@@ -22,7 +27,7 @@ export function questionVisual(q) {
       '" r="3.8" stroke="#fff" stroke-width="1.4" fill="#d92054"/>'
     : '';
   return (
-    '<button type="button" class="visual" data-do="zoom" aria-label="' +
+    '<button type="button" class="visual' + (country ? ' countryMap' : '') + '" data-do="zoom" aria-label="' +
     (map ? 'تكبير الخريطة' : 'تكبير الصورة') +
     '">' +
     '<svg viewBox="' +
@@ -33,13 +38,13 @@ export function questionVisual(q) {
     q.visual +
     '"/>' +
     tip +
-    '</svg><span aria-hidden="true">⤢</span></button>'
+    '</svg>' + locator + '<span aria-hidden="true">⤢</span></button>'
   );
 }
 
 // Change the vector viewport, not the page zoom, to keep labels and controls fixed.
 export function openVisual(dialog, popup, question) {
-  const original = document.querySelector('.visual svg');
+  const original = document.querySelector('.visual svg:not(.locator)');
   if (!original) return;
   const svg = original.cloneNode(true);
   popup(
@@ -50,6 +55,8 @@ export function openVisual(dialog, popup, question) {
   const area = dialog.querySelector('.zoomed');
   const [less, reset, more] = dialog.querySelectorAll('.zoomTools button');
   area.append(svg);
+  const locator = document.querySelector('.visual .locator')?.cloneNode(true);
+  if (locator) area.append(locator);
   const seconds = document.createElement('strong');
   seconds.id = 'mapTime';
   seconds.textContent = document.querySelector('#time bdi')?.textContent || '';
@@ -57,7 +64,7 @@ export function openVisual(dialog, popup, question) {
   const [fx, fy] = pins[question.visual] || [200, 92];
   let x = fx,
     y = fy,
-    zoom = area.clientHeight > area.clientWidth ? 2.2 : 1.3;
+    zoom = locator ? 400 / 340 : area.clientHeight > area.clientWidth ? 2.2 : 1.3;
   let unit, width, height;
   const pointers = new Map();
 

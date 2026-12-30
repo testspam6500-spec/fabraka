@@ -1,7 +1,7 @@
 import { api, listen, local, escapeHtml as h, svg as i, errorText } from './api.js';
 import { createEffects } from './audio.js?v=8';
 import { topics } from './topics.js';
-import { questionVisual, openVisual } from './visual.js';
+import { questionVisual, openVisual } from './visual.js?v=9';
 const $ = (q) => document.querySelector(q),
   view = $('#view'),
   dialog = $('dialog');
@@ -394,7 +394,7 @@ function render() {
  ${r.end ? '<div id="timebar" aria-hidden="true"><div></div></div>' : ''}
  <aside id="joke" hidden><img src="assets/logo.svg" width="42" height="42" alt=""><p role="status" aria-live="polite"></p><button type="button" data-do="hideJoke" aria-label="إخفاء التعليق">${i('x')}</button></aside>
  ${standby}
- ${r.asked && !['rank', 'final', 'cancel'].includes(r.phase) ? '<div class="question"><small>' + category(r.asked.cat) + ' · ' + h(r.asked.type) + '</small><h2>' + h(r.asked.text) + '</h2>' + (r.asked.hint ? '<div class="mapHint">' + h(r.asked.hint) + '</div>' : '') + questionVisual(r.asked) + '</div>' : ''}
+ ${r.asked && !['rank', 'final', 'cancel'].includes(r.phase) ? '<div class="question"><small>' + category(r.asked.cat) + ' · ' + h(r.asked.type) + '</small><h2>' + h(r.asked.text) + '</h2>' + questionVisual(r.asked) + '</div>' : ''}
  ${content}
  ${
    working
@@ -451,7 +451,7 @@ function adopt(next) {
       pulseTimer = setTimeout(sync, 110);
     });
     const version = new URLSearchParams(location.search).get('v');
-    history.replaceState(null, '', location.pathname + (version === '8' ? '?v=8' : ''));
+    history.replaceState(null, '', location.pathname + (version === '9' ? '?v=9' : ''));
     invite = '';
   }
   if (prev?.step !== room.step) {
@@ -656,7 +656,7 @@ const actions = {
   zoom: () => openVisual(dialog, popup, room.asked),
   edit: () => settings(true),
   close: () => dialog.close(),
-  share: () => copy(new URL('?v=8&room=' + room.code, location.href).href),
+  share: () => copy(new URL('?v=9&room=' + room.code, location.href).href),
   code: () => copy(room.code),
   start: () => send('start'),
   resume: () => send('resume'),
