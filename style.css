@@ -279,6 +279,7 @@ body:not(.gaming) main {
 }
 .heroart {
   width: 110%;
+  height: auto;
   max-width: 610px;
   display: block;
   object-fit: contain;
@@ -1203,6 +1204,58 @@ summary {
   text-align: start;
   gap: 6px;
   margin-bottom: 12px;
+}
+.arena > .roundClock {
+  position: sticky;
+  top: max(5px, env(safe-area-inset-top));
+  z-index: 6;
+  padding: 5px 10px;
+  border-radius: 18px;
+  color: white;
+  background: #301958;
+  box-shadow: 0 3px 12px #160c3440;
+}
+.arena:has(.roundClock) #joke {
+  top: calc(61px + env(safe-area-inset-top));
+}
+@media (max-height: 520px) {
+  .arena:has(.roundClock) #joke {
+    position: relative;
+    top: 0;
+  }
+}
+.arena .tile {
+  scroll-margin-top: 72px;
+}
+#network:not([hidden]) {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 7px 12px;
+}
+#network button {
+  padding: 7px 10px;
+  color: white;
+  background: #371c63;
+  border-radius: 10px;
+}
+.readyLine,
+.invitePrompt,
+#sending {
+  color: #c9b8ef;
+  margin: 12px 0;
+  font-size: .95rem;
+}
+.readyLine span {
+  color: #ffde7b;
+  margin-inline-start: 10px;
+}
+.ready button.offlineSeat {
+  filter: grayscale(1);
+}
+.answers .tile.sendingVote {
+  opacity: 1;
+  box-shadow: inset 0 0 0 2px #68f3d2;
 }
 .arena .exit {
   justify-self: end;
